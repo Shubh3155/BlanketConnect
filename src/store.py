@@ -88,6 +88,18 @@ class Store:
             raise ValueError("Unknown job")
         result = model.apply(event_id, action, actor, job_id, donor=donor,
                              shelter=shelter, quantity=quantity)
+        slot = []
+        if action == "accept":
+            key = "active#" + actor
+            prior = self.db.get_item(**address(self.table, key), ConsistentRead=True).get("Item", {})
+            if prior:
+                previous = json.loads(prior["body"]["S"])
+                if previous != job_id:
+                    item = self.db.get_item(**address(self.table, "jobs#" + previous),
+                                            ConsistentRead=True).get("Item")
+                    if not item or json.loads(item["body"]["S"])["status"] != "verified":
+                        raise ValueError("Volunteer already assigned")
+            slot.append(put(self.table, key, prior, job_id))
         values = [{"command": payload, "result": result}]
         if attributes:
             values[0]["attributes"] = attributes
@@ -96,7 +108,7 @@ class Store:
             if kind == "jobs":
                 value["declined"] = sorted(value["declined"])
             values.append(value)
-        self.db.transact_write_items(TransactItems=[
+        self.db.transact_write_items(TransactItems=slot + [
             put(self.table, key, prior, value)
             for key, prior, value in zip(keys, old, values)])
         return result

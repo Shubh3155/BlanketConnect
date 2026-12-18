@@ -40,7 +40,38 @@ Explicit immediate cues override same-day cues. A conflicting no-rush cue asks f
 clarification. Missing urgency stays unspecified. Today is a label, not a deadline.
 Accepted messages store optional area and urgency under attributes on each event
 receipt and echo them in the reply. Aggregate counts are unchanged in structure.
-These labels do not dispatch volunteers or change allocation order.
+Intake alone does not dispatch volunteers. Run the local matching pass below.
+
+## Coordinator matching pass
+
+Use a trusted Store instance with the local Moto table. Each successful reserve call
+creates one open job. Reuse its operation ID on retries and use a new ID for each
+additional allocation. None means no eligible pair was found. Example synthetic costs
+are directional and only comparable within a single configuration.
+
+```python
+from src.matching import dispatch, reserve
+
+routes = {("Dadar", "Bandra"): 5, ("Kurla", "Dadar"): 7}
+job_id = reserve(store, "run-001-job-01", routes)
+assigned = dispatch(store, {"volunteer1": "Kurla"}, routes)
+```
+
+The greedy policy ranks urgent before today before normal or unspecified, then
+lowest route cost, largest fill and stable receipt IDs. Same area costs zero.
+Unknown areas and missing routes are skipped. Each job ties one offer to one
+request. Unused quantities remain available. Manual jobs lack receipt links,
+so actors whose totals cannot be reconciled need manual review.
+
+Dispatch considers all open automatic jobs. Supply only eligible volunteers who
+opted into automatic assignment for this pass. It prefers the closest pickup,
+skips declined and busy volunteers, and leaves unmatched jobs open. New claims
+lock a volunteer until shelter verification. Reconcile any pre-existing active
+claims before rollout. No volunteer notifications are sent.
+
+This is a local coordinator operation. It scans the development table and is
+not wired to the deployed Lambda. Use indexed queues before scaling. Run
+`python -m unittest -v test_matching test_chat` for simulated delivery tests.
 
 ## Before going live
 

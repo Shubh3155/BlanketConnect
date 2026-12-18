@@ -1,11 +1,37 @@
 from unittest.mock import patch
 
 import test_store
-from src.matching import reserve
+from src.matching import reserve, dispatch
 from src.store import Store
 
 
 class Matching(test_store.TableFixture):
+    def test_dispatch_and_release(self):
+        self.send("d", "donate", "d", quantity=9, area="Dadar")
+        for name, level in [("a", "normal"), ("b", "urgent")]:
+            self.send(name, "request", name, quantity=4, area="Dadar", urgency=level)
+            reserve(self.store, "job" + name)
+        self.send("skip", "decline", "skip", "jobb")
+        roster = {"skip": "Dadar", "v": "Dadar", "far": "Kurla"}
+        self.assertEqual(dispatch(self.store, roster), {"jobb": "v", "joba": "skip"})
+        self.assertEqual(dispatch(self.store, roster), {})
+        self.send("x", "request", "x", quantity=2, area="Dadar")
+        reserve(self.store, "jobx")
+        with self.assertRaisesRegex(ValueError, "already assigned"):
+            self.send("busy", "accept", "v", "jobx")
+        for action in ["pickup", "deliver"]:
+            self.send(action, action, "v", "jobb")
+        self.assertEqual(dispatch(self.store, roster), {})
+        self.send("verified", "verify", "b", "jobb")
+        self.assertEqual(dispatch(self.store, roster), {"jobx": "v"})
+
+    def test_nearest_volunteer(self):
+        self.send("d", "donate", "d", quantity=2, area="Dadar")
+        self.send("s", "request", "s", quantity=2, area="Dadar")
+        reserve(self.store, "j")
+        self.assertEqual(dispatch(self.store, {"v": "Kurla", "w": "Dadar"},
+                                  {("Kurla", "Dadar"): 4}), {"j": "w"})
+
     def setUp(self):
         super().setUp()
         self.store = Store(self.db, "relief")

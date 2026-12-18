@@ -6,6 +6,20 @@ from src.store import Store
 
 
 class Chat(test_store.TableFixture):
+    def test_whatsapp_to_verified_delivery(self):
+        from src.matching import dispatch, reserve
+        store = Store(self.db, "relief")
+        messages = [text("I can donate 3 blankets in Dadar"),
+                    text("हमें दादर में तुरंत ५ कंबल चाहिए", "home", "m2")]
+        self.assertFalse(self.batch(messages)["batchItemFailures"])
+        reserve(store, "trip")
+        self.assertEqual(dispatch(store, {"helper1": "Dadar"}), {"trip": "helper1"})
+        for action in ("pickup", "deliver"):
+            store.apply(action, action, "helper1", "trip")
+        self.assertEqual(store.apply("confirm", "verify", "s", "trip"), "verified")
+        self.assertEqual(self.read("needs#s"), 2)
+        self.assertEqual(self.read("jobs#trip")["urgency"], "urgent")
+
     def test_priority_is_per_message(self):
         messages = [text("हमें दादर में तुरंत ५ कंबल चाहिए", "home"),
                     text("We need two blankets in Kurla today", "home", "m2")]
