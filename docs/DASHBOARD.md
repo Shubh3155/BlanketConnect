@@ -29,11 +29,41 @@ from the [FOSSGIS OSRM service](https://routing.openstreetmap.de/about.html).
 Only public area coordinates are sent for routing. Blue lines follow roads.
 Times are planning estimates without traffic. Same-area trips have no invented
 street route. The matcher uses straight-line kilometers between area centers.
-No private addresses, phone numbers or volunteer GPS locations are displayed.
+No private addresses or phone numbers are displayed. Volunteer location is opt-in.
 The tile and routing services require internet and are intended for this small demo.
 For public deployment review [tile usage](https://operations.osmfoundation.org/policies/tiles/)
 and arrange sufficient routing capacity. Leaflet 1.9.4 is bundled with its license.
 History shows local job events only. No messages are sent.
+
+## Volunteer GPS
+
+In Overview choose Volunteer GPS, select an assigned or in-transit trip and
+create a private sharing link. Open the volunteer view or privately copy the
+link for a connected test device. Do not include the URL in recordings.
+Only the volunteer should press Start sharing and grant browser permission.
+Keep the page open. Location may come from Wi-Fi or GPS. Mobile browsers may
+pause updates in the background. The coordinator map checks every five seconds.
+Click the volunteer label to center the map and see its accuracy circle.
+Focusing may disclose the approximate map viewport to OpenStreetMap.
+
+The invitation expires after five minutes without a first fix. Sharing rounds
+coordinates to three decimal places before sending. The server keeps the latest
+point in memory only. Positions are marked stale after 30 seconds and expire
+after 90 seconds without updates. Stop sharing or revoke access to clear the
+point. A closed tab attempts to stop immediately. If offline, expiry applies.
+Delivery, cancellation, reassignment and expired deadlines invalidate tracking.
+The cold-wave simulation never reads these positions.
+
+The default loopback server is for a trusted local demonstration. The dashboard
+uses a tab-scoped identifier for its location feed. Sharing links grant write
+access to a single trip and do not establish a volunteer's real identity.
+The same localhost URL on a separate phone cannot reach this computer by itself.
+Use a trusted Android test phone with Chrome USB port forwarding for the same
+localhost port or deploy an authenticated HTTPS service before remote use.
+Do not expose the sandbox publicly. No background tracking service is provided.
+
+Run `node --test test_sharing.mjs` and `python -m unittest -v test_tracking`
+for simulated geolocation, HTTP transport, isolation and expiry checks.
 
 ## Optional Cognito gate
 

@@ -33,6 +33,27 @@ function notify(message){
   timer=setTimeout(()=>$('#toast').textContent='',4000)
 }
 let unmount
+const mapSession=sessionStorage.mapSession ||= crypto.randomUUID()
+async function gpsControl(path, job){
+  const res=await fetch('/'+path,{method:'POST',headers:{...headers(),'Content-Type':'application/json',
+    'X-Map-Session':mapSession},body:JSON.stringify({job})})
+  if(!res.ok) throw Error('Trip unavailable. Refresh and check the assignment.')
+  return res.json()
+}
+async function invite(job){
+  try{
+    const data=await gpsControl('invite',job)
+    if(!modal.open||!$('#invite-result')) return
+    const url=new URL('/volunteer.html',location.origin)
+    url.hash=data.token
+    $('#invite-result').innerHTML='<p>Private link for this trip. Start sharing within 5 minutes on this device or a connected test phone.</p><div class="row"><a target="_blank" rel="noopener noreferrer">Open volunteer view ↗</a><button id="copy-trip">Copy link</button></div>'
+    $('#invite-result a').href=url.href
+    $('#copy-trip').onclick=async()=>{
+      try{await navigator.clipboard.writeText(url.href);$('#copy-trip').textContent='Copied'}
+      catch{$('#error').textContent='Use the link menu to copy the volunteer link.'}
+    }
+  }catch(e){$('#error').textContent=e.message}
+}
 function clearMap(){
   unmount?.()
   unmount=null
@@ -40,7 +61,7 @@ function clearMap(){
 function routes(jobs,simulation=false){
   const title=simulation?'Shortage map':'Mumbai routes'
   if(state.areas.Andheri[0]>20) return card(title,'<p class="pad"><a href="http://localhost:8879/">Open the street-map dashboard</a> in the updated local sandbox.</p>')
-  const data={areas:state.areas,entries:state.entries,jobs,simulation,
+  const data={areas:state.areas,entries:state.entries,jobs,simulation,mapSession,
     zones:simulation?outlook.scenario.zones:[],planned:simulation&&allocated}
   queueMicrotask(async()=>{
     const root=$('#geo')
@@ -55,6 +76,7 @@ function routes(jobs,simulation=false){
   return `<article id="geo">
     <div class="row"><h2>${title}</h2><button class="link expand-map" aria-expanded="false">Expand</button></div>
     <div class="trip-tools"><select aria-label="Choose a route"></select><button class="fit-map">Reset view</button></div>
+    ${!simulation&&state.gpsEnabled?'<div class="gps-tools"><button data-gps>Volunteer GPS</button><div id="gps-list">Checking shared positions…</div></div>':''}
     <div class="street" role="region" aria-label="Interactive Mumbai street map"></div>
     <p class="tile-warning" hidden>Map tiles unavailable. Check your connection and reload.</p>
     <div class="legend"><span class="line-key">Endpoints</span><span class="risk-key">${simulation?'20+ needed':'Urgent'}</span><span class="watch-key">${simulation?'1–19':'Open need'}</span><span class="ready-key">No open need</span></div>
@@ -153,6 +175,29 @@ function newRecord(){
     save({...data,quantity:Number(data.quantity)},data.action==='request'?'Requests':'Donations')
   }
 }
+function shareTrip(id){
+  const jobs=state.jobs.filter(j=>['assigned','in_transit'].includes(j.status)&&j.deadline)
+  show('Volunteer GPS',`<p>Optional sharing for assigned trips. Only this coordinator tab sees the latest location. This sandbox runs on localhost.</p>
+    ${jobs.length?`<label>Active trip<select id="gps-job">${jobs.map(j=>`<option value="${j.id}" ${j.id===id?'selected':''}>${j.volunteer} · ${j.pickup} → ${j.dropoff} · ${j.id}</option>`).join('')}</select></label>
+    <p>Creating a link replaces any previous link for this trip. The volunteer must choose to share.</p>
+    <div class="row"><button id="invite" class="primary">Create sharing link</button><button id="revoke">Revoke access</button></div>
+    <div id="invite-result"></div>`:'<p>Accept a delivery offer to enable GPS sharing.</p>'}`)
+  if(!jobs.length) return
+  const select=$('#gps-job'), result=$('#invite-result')
+  select.onchange=()=>{result.replaceChildren();$('#error').textContent=''}
+  for(const control of [$('#invite'),$('#revoke')]) control.onclick=async()=>{
+    select.disabled=true
+    control.disabled=true
+    try{
+      if(control.id==='invite') await invite(select.value)
+      else{
+        await gpsControl('revoke',select.value)
+        result.textContent='Access revoked for this tab. Shared points disappear on the next refresh.'
+      }
+    }catch(e){$('#error').textContent=e.message}
+    finally{select.disabled=false;control.disabled=false}
+  }
+}
 function inspect(id){
   const job=state.jobs.find(j=>j.id===id)
   const actions={offered:['accept','decline','cancel'],assigned:['pickup','decline','cancel'],in_transit:['deliver'],awaiting_receipt:['verify','verify_volunteer'],escalated:['cancel']}
@@ -160,6 +205,7 @@ function inspect(id){
   const clock=t=>new Date(t*1000).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})
   show(id,`<h2>${job.pickup} → ${job.dropoff}</h2><p>${job.count} blankets · ${job.volunteer||'Unassigned'} · ${labels[job.status]}</p>
     <p>${job.review?'Coordinator review required':job.deadline?'Deadline '+clock(job.deadline)+' IST':''}</p>
+    ${state.gpsEnabled&&['assigned','in_transit'].includes(job.status)&&job.deadline?`<button class="link" data-gps="${id}">Volunteer GPS</button>`:''}
     <hr><h3>Workflow history · IST</h3>
     ${job.history.map(([time,status,why,actor])=>`<p>${clock(time)} · ${actor||'System'} · ${why.replaceAll('_',' ')}</p>`).join('')}
     <br><p>Simulate a reply in the local sandbox</p><div class="row">${(actions[job.status]||[]).map((a,i)=>`<button class="${i?'':'primary'}" data-action="${a}" data-id="${id}">${titles[a]}</button>`).join('')}</div>`)
@@ -199,6 +245,7 @@ document.addEventListener('click',e=>{
   const el=e.target.closest('button,tr[data-job]')
   if(!el) return
   const d=el.dataset
+  if('gps' in d) shareTrip(d.gps)
   if('simulate' in d){drop=8; allocated=false; navigate('Cold wave')}
   if('weather' in d){source=d.weather; drop=0; allocated=false; renderCold()}
   if('reset' in d){drop=0; allocated=false; renderCold()}

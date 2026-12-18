@@ -5,7 +5,7 @@ const west=new Set(['Borivali','Goregaon','Andheri','Bandra','Thane'])
 const color={urgent:'#c13932', watch:'#ae6204', ready:'#087765'}
 const cache=new Map()
 
-export function mount(root,{areas,entries,jobs,zones,simulation,planned}){
+export function mount(root,{areas,entries,jobs,zones,simulation,planned,mapSession}){
   if(!L) throw Error('Leaflet unavailable')
   const host=root.querySelector('.street'), note=root.querySelector('.map-note')
   const picker=root.querySelector('select'), expand=root.querySelector('.expand-map')
@@ -137,10 +137,68 @@ export function mount(root,{areas,entries,jobs,zones,simulation,planned}){
   })
   observer.observe(host)
   overview()
+  const stopTracking=observePositions(root,map,mapSession)
   return ()=>{
+    stopTracking()
     observer.disconnect()
     document.removeEventListener('keydown',escape)
     document.body.classList.remove('wide-open')
     map.remove()
   }
+}
+
+function observePositions(root,map,session){
+  const list=root.querySelector('#gps-list')
+  if(!list) return ()=>{}
+  const layer=L.layerGroup().addTo(map)
+  const markers=new Map()
+  let closed=false,timer
+  function remove(job){
+    const item=markers.get(job)
+    layer.removeLayer(item.pin)
+    layer.removeLayer(item.ring)
+    item.button.remove()
+    markers.delete(job)
+  }
+  function display(rows){
+    for(const job of markers.keys()) if(!rows.some(p=>p.job===job)) remove(job)
+    if(!rows.length){list.textContent='No volunteers sharing';return}
+    if(!markers.size) list.replaceChildren()
+    for(const row of rows){
+      const {job,volunteer,lat,lon,age,accuracy}=row
+      const point=[lat,lon]
+      const stale=age>=30
+      const color=stale?'#626d7d':'#5635bc'
+      if(!markers.has(job)){
+        const pin=L.marker(point,{icon:L.divIcon({className:'gps-marker',iconSize:[24,24],
+          html:'<span></span>'}),title:volunteer,zIndexOffset:1100}).addTo(layer)
+        const ring=L.circle(point,{radius:accuracy,weight:1,fillOpacity:.10}).addTo(layer)
+        const button=document.createElement('button')
+        button.onclick=()=>{map.setView(pin.getLatLng(),15);pin.openPopup()}
+        list.append(button)
+        markers.set(job,{pin,ring,button})
+        pin.bindPopup('Location')
+      }
+      const {pin,ring,button}=markers.get(job)
+      pin.setLatLng(point)
+      pin.getElement().style.setProperty('--gps',color)
+      ring.setLatLng(point).setRadius(accuracy).setStyle({color})
+      const label=volunteer+' · '+(stale?'Stale':'Live')+' · '+age+'s ago'
+      pin.setPopupContent('<b>'+label+'</b><br>'+job+' · Approx. ±'+accuracy+' m')
+      button.textContent=label
+      button.style.color=color
+    }
+  }
+  async function tick(){
+    try{
+      const res=await fetch('/positions',{headers:{...headers(),'X-Map-Session':session},signal:AbortSignal.timeout(5000)})
+      if(!res.ok) throw Error()
+      const rows=await res.json()
+      if(!closed) display(rows)
+    }catch{
+      if(!closed){display([]);list.textContent='Location feed disconnected'}
+    }finally{if(!closed) timer=setTimeout(tick,5000)}
+  }
+  tick()
+  return ()=>{closed=true;clearTimeout(timer);layer.clearLayers()}
 }

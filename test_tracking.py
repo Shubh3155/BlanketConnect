@@ -63,3 +63,47 @@ class TrackingTests(test_store.TableFixture):
         self.gps.receive(self.data)
         delivery(self.store, "trip", "decline", "v")
         self.assertEqual(self.gps.visible("browser"), [])
+
+    def test_http_movement_and_stop(self):
+        from http.client import HTTPConnection
+        from threading import Thread
+        from unittest.mock import Mock
+        import json
+        import dashboard
+
+        with dashboard.DashboardServer(("127.0.0.1", 0), dashboard.Handler) as server:
+            server.tracking = self.gps
+            server.auth = Mock()
+            server.auth.allowed.return_value = True
+            port = server.server_port
+            origin = f"http://localhost:{port}"
+
+            def call(path, body=None, owner="a"*36):
+                conn = HTTPConnection("127.0.0.1", port, timeout=5)
+                try:
+                    conn.request("GET" if body is None else "POST", path,
+                                 None if body is None else json.dumps(body),
+                                 {"Host": f"localhost:{port}", "Origin": origin,
+                                  "Content-Type": "application/json", "X-Map-Session": owner})
+                    result = conn.getresponse()
+                    return result.status, json.loads(result.read())
+                finally:
+                    conn.close()
+
+            with patch.object(dashboard, "PORT", port):
+                thread = Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    _, invitation = call("/invite", {"job": "trip"})
+                    token = invitation["token"]
+                    for seq, lat in enumerate([19.125, 19.135], 1):
+                        status, _ = call("/gps", dict(self.data, token=token, seq=seq, lat=lat), "")
+                        self.assertEqual(status, 200)
+                        _, points = call("/positions")
+                        self.assertEqual([p["lat"] for p in points], [lat])
+                        self.assertEqual(call("/positions", owner="b"*36), (200, []))
+                    self.assertEqual(call("/gps", dict(action="stop", token=token)), (200, {}))
+                    self.assertEqual(call("/positions"), (200, []))
+                finally:
+                    server.shutdown()
+                    thread.join()

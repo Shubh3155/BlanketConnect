@@ -1,5 +1,8 @@
 # BlanketConnect
 
+**[Volunteer GPS](docs/DASHBOARD.md#volunteer-gps)** · Share an approximate
+position during an assigned trip and follow updates on the coordinator map.
+
 **[Cold-wave simulator](docs/OUTLOOK.md)** · Load 24 hours of Mumbai weather or a
 repeatable demo, adjust the temperature and preview a volunteer-constrained response.
 
