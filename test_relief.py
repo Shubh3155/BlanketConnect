@@ -1,7 +1,7 @@
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 
-from relief import Relief
+from src.relief import Relief
 
 
 class Flow(unittest.TestCase):

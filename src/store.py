@@ -1,0 +1,91 @@
+"""Atomic persistence for trusted, authorized relief commands."""
+import json
+import random
+import time
+
+if __package__:
+    from .relief import Relief
+else:
+    from relief import Relief
+
+
+def address(table, key):
+    return {"TableName": table, "Key": {"pk": {"S": key}}}
+
+
+def put(table, key, old, value):
+    version = old.get("revision", {}).get("N")
+    item = {**address(table, key)["Key"],
+            "revision": {"N": str(int(version or 0) + 1)},
+            "body": {"S": json.dumps(value)}}
+    write = {"TableName": table, "Item": item,
+             "ConditionExpression": "attribute_not_exists(pk)"}
+    if version:
+        write.update(ConditionExpression="revision = :prior",
+                     ExpressionAttributeValues={":prior": {"N": version}})
+    return {"Put": write}
+
+
+class Store:
+    def __init__(self, client, table):
+        self.db, self.table = client, table
+
+    def apply(self, event_id, action, actor, job_id="", *, donor="", shelter="", quantity=0):
+        payload = [action, actor, job_id, donor, shelter, quantity]
+        if type(quantity) is not int or not 0 <= quantity <= 1000000:
+            raise ValueError("Invalid quantity")
+        for field in [event_id, *payload[:-1]]:
+            if not isinstance(field, str) or len(field) > 200:
+                raise ValueError("Invalid identifier")
+        if action == "donate":
+            rows = [("stock", actor)]
+        elif action == "request":
+            rows = [("needs", actor)]
+        elif action == "match" and donor and shelter:
+            rows = [("stock", donor), ("needs", shelter), ("jobs", event_id)]
+        elif action in ("accept", "decline", "pickup", "deliver", "verify") and job_id:
+            rows = [("jobs", job_id)]
+        else:
+            raise ValueError("Unknown action or missing identifier")
+        keys = ["event#" + event_id] + [kind + "#" + name for kind, name in rows]
+        for attempt in range(7):
+            try:
+                return self._commit(keys, rows, event_id, payload)
+            except self.db.exceptions.TransactionCanceledException as exc:
+                codes = {r.get("Code") for r in exc.response.get("CancellationReasons", [])}
+                if attempt == 6 or codes - {"None", "ConditionalCheckFailed", "TransactionConflict"}:
+                    raise
+                time.sleep(random.uniform(0, 0.01 * 2**attempt))
+
+    def _commit(self, keys, rows, event_id, payload):
+        response = self.db.transact_get_items(TransactItems=[
+            {"Get": address(self.table, key)} for key in keys])
+        old = [r.get("Item", {}) for r in response["Responses"]]
+        if old[0]:
+            receipt = json.loads(old[0]["body"]["S"])
+            if receipt["command"] != payload:
+                raise ValueError("Event ID reused with different content")
+            return receipt["result"]
+
+        model = Relief()
+        for (kind, name), item in zip(rows, old[1:]):
+            if item:
+                value = json.loads(item["body"]["S"])
+                if kind == "jobs":
+                    value["declined"] = set(value["declined"])
+                getattr(model, kind)[name] = value
+        action, actor, job_id, donor, shelter, quantity = payload
+        if job_id and rows == [("jobs", job_id)] and job_id not in model.jobs:
+            raise ValueError("Unknown job")
+        result = model.apply(event_id, action, actor, job_id, donor=donor,
+                             shelter=shelter, quantity=quantity)
+        values = [{"command": payload, "result": result}]
+        for kind, name in rows:
+            value = getattr(model, kind)[name]
+            if kind == "jobs":
+                value["declined"] = sorted(value["declined"])
+            values.append(value)
+        self.db.transact_write_items(TransactItems=[
+            put(self.table, key, prior, value)
+            for key, prior, value in zip(keys, old, values)])
+        return result
