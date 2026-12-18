@@ -1,5 +1,8 @@
 # BlanketConnect
 
+**[Cold-wave simulator](docs/OUTLOOK.md)** · Load 24 hours of Mumbai weather or a
+repeatable demo, adjust the temperature and preview a volunteer-constrained response.
+
 **Winter Hacks demo** · [Two-minute walkthrough](docs/WINTER.md) ·
 [Local Cedar policies](src/relief.cedar) · [Coordinator guide](docs/DASHBOARD.md)
 

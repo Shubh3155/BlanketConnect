@@ -11,7 +11,7 @@ numbers before narration. Keep the video under three minutes.
 | 0:50–1:10 | Cedar | Show the local policy file and the Allow result. Approve once. Show the new offer, 35 blankets reserved and 20 still needed. |
 | 1:10–1:40 | Deliveries | Open the new offer, decline and show the reassigned volunteer. Reopen the delivery for each action. Accept, pick up and mark delivered. |
 | 1:40–2:10 | At shelter | Try as volunteer. Show the Cedar denial. Verify as shelter, then show verified blankets increase from 140 to 175. |
-| 2:10–2:35 | Impact | Show Kurla's verified and outstanding counts. Explain local execution and what would require a cloud deployment. |
+| 2:10–2:45 | Cold wave | Show the 24-hour Mumbai forecast, simulate an 8°C drop and preview the remaining shortage. Explain that the weather feed is real, the demand rule is illustrative and Cedar runs locally. |
 
 ## What is really running
 

@@ -8,6 +8,17 @@ from src.console import Console
 
 @mock_aws
 class Coordinator(unittest.TestCase):
+    def test_scenario_is_read_only(self):
+        from src.outlook import DEMO, plan
+        from src.console import ROUTES
+        self.app.seed()
+        before = self.app.records()
+        view = self.app.view(refresh=False)
+        result = plan(view["entries"], view["volunteers"], ROUTES, DEMO, 8)
+        self.assertEqual((result["demand"], result["stock"], result["supplyGap"]), (266, 167, 99))
+        self.assertEqual((result["unassigned"], len(result["moves"])), (118, 5))
+        self.assertEqual(self.app.records(), before)
+
     def setUp(self):
         self.app = Console(boto3.client("dynamodb", region_name="ap-south-1"))
 

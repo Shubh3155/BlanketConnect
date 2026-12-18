@@ -4,12 +4,15 @@ import mimetypes
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, parse_qs
+from requests import RequestException
 
 import boto3
 from moto import mock_aws
 
-from src.console import Console
+from src.console import Console, ROUTES
+from src.outlook import plan
+from src.weather import Weather
 
 
 ROOT = Path(__file__).parent / "dashboard"
@@ -69,9 +72,23 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == "/config" and not write:
             return self.respond(self.server.auth.config)
-        if path == "/api":
+        if path == "/api" or (path == "/outlook" and not write):
             if not self.server.auth.allowed(self.headers.get("Authorization", "")):
                 return self.respond({}, 401)
+            if path == "/outlook":
+                args = parse_qs(urlsplit(self.path).query)
+                try:
+                    drop = int(args.get("drop", ["0"])[0])
+                    weather = self.server.weather.get(args.get("source", ["demo"])[0])
+                    view = self.server.app.view(refresh=False)
+                    def scenario(delta):
+                        return plan(view["entries"], view["volunteers"], ROUTES,
+                                    weather["temperatures"], delta)
+                    result = dict(weather=weather, baseline=scenario(0), scenario=scenario(drop),
+                                  revision=view["revision"], drop=drop)
+                except (RequestException, KeyError, TypeError, ValueError):
+                    return self.respond({"error": "Forecast unavailable. Try the demo weather."}, 400)
+                return self.respond(result)
             if write:
                 origin = "http://" + self.headers["Host"]
                 if self.headers.get("Origin") != origin or self.headers.get("Content-Type") != "application/json":
@@ -83,7 +100,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.server.app.update(json.loads(self.rfile.read(size)))
                 except (KeyError, TypeError, ValueError) as error:
                     return self.respond({"error": str(error)}, 400)
-            return self.respond(self.server.app.view())
+            return self.respond(dict(self.server.app.view(), outlookEnabled=True))
         if not write and path in ("/", "/app.js", "/style.css", "/login.js"):
             file = ROOT / (path[1:] or "index.html")
             if file.is_file():
@@ -101,6 +118,7 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     with mock_aws(), ThreadingHTTPServer(("127.0.0.1", PORT), Handler) as server:
         server.auth = Auth()
+        server.weather = Weather()
         server.app = Console(boto3.client("dynamodb", region_name="ap-south-1"))
         server.app.seed()
         print(ORIGIN, flush=True)

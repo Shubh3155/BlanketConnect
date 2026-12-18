@@ -124,9 +124,9 @@ class Console:
             self.seen[token] = command.copy()
             self.revision += 1
 
-    def view(self):
+    def view(self, refresh=True):
         with self.lock:
-            data = self.refresh()
+            data = self.refresh() if refresh else self.records()
             result = dict(revision=self.revision, areas=POINTS, jobs=[], entries=[], volunteers=[],
                           proposal=self.preview(data))
             for key, item in sorted(data.items(), reverse=True):
