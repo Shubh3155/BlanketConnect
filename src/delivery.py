@@ -8,12 +8,12 @@ from .store import address, put
 LIMITS = {"offered": 300, "assigned": 1800, "in_transit": 7200, "awaiting_receipt": 3600}
 
 
-def delivery(store, job_id, action="tick", actor="", candidates=None):
+def delivery(store, job_id, action="tick", actor="", candidates=None, *, unavailable=()):
     if not isinstance(job_id, str) or not job_id.strip() or len(job_id) > 200:
         raise ValueError("Invalid job")
     for attempt in range(6):
         try:
-            return _advance(store, job_id, action, actor, candidates, int(time.time()))
+            return _advance(store, job_id, action, actor, candidates, int(time.time()), unavailable)
         except store.db.exceptions.TransactionCanceledException as exc:
             codes = {r.get("Code") for r in exc.response.get("CancellationReasons", [])}
             if attempt == 5 or codes - {"None", "ConditionalCheckFailed", "TransactionConflict"}:
@@ -21,7 +21,7 @@ def delivery(store, job_id, action="tick", actor="", candidates=None):
             time.sleep(0.01 * 2**attempt)
 
 
-def _advance(store, job_id, action, actor, candidates, now):
+def _advance(store, job_id, action, actor, candidates, now, unavailable):
     rows, writes = {}, {}
 
     def read(key):
@@ -63,6 +63,8 @@ def _advance(store, job_id, action, actor, candidates, now):
         job["volunteer"] = None
         while flow["remaining"]:
             candidate = flow["remaining"].pop(0)
+            if candidate in unavailable:
+                continue
             slot = "active#" + candidate
             active = read(slot)
             if active:

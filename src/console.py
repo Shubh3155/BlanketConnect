@@ -73,13 +73,13 @@ class Console:
         if not item or action not in ("accept", "decline", "pickup", "deliver", "verify", "cancel"):
             raise ValueError("Invalid delivery update")
         actor = {"verify": item["shelter"], "cancel": "coordinator"}.get(action, item["volunteer"])
-        delivery(self.store, job, action, actor)
+        delivery(self.store, job, action, actor, unavailable=self.offline)
 
     def refresh(self):
         data = self.records()
         for key, item in data.items():
             if key.startswith("jobs#") and (item["workflow"]["deadline"] or float("inf")) <= time.time():
-                delivery(self.store, key[5:])
+                delivery(self.store, key[5:], unavailable=self.offline)
                 self.revision += 1
         return self.records()
 

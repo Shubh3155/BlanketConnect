@@ -1,2 +1,3 @@
 moto[dynamodb]==5.0.28
 cfn-lint==1.31.1
+PyJWT[crypto]>=2.10,<3

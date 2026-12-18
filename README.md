@@ -1,5 +1,9 @@
 # BlanketConnect
 
+Run `python dashboard.py` after installing the development dependencies. Open the
+[local NGO dashboard](http://localhost:8876/) to use synthetic data. See the
+[coordinator guide](docs/DASHBOARD.md) for workflows and optional sign-in.
+
 [AI and voice intake](docs/VOICE.md) covers Bedrock suggestions, WhatsApp audio,
 Transcribe jobs, Polly replies and local test boundaries.
 

@@ -1,5 +1,4 @@
 import unittest
-from unittest.mock import patch
 
 import boto3
 from moto import mock_aws
@@ -38,3 +37,13 @@ class Coordinator(unittest.TestCase):
             self.app.update(dict(action="match", revision=0, id="other"))
         with self.assertRaises(ValueError):
             self.send("request", area="unknown", quantity=2)
+
+    def test_offline_after_initial_offer(self):
+        self.send("donate", area="Dadar", quantity=2)
+        self.send("request", area="Kurla", quantity=2)
+        self.send("match")
+        job = self.app.view()["jobs"][0]
+        next_actor = self.app.records()["jobs#" + job["id"]]["workflow"]["remaining"][0]
+        self.send("availability", actor=next_actor)
+        self.send("decline", job=job["id"])
+        self.assertNotIn(self.app.view()["jobs"][0]["volunteer"], (next_actor, job["volunteer"]))
