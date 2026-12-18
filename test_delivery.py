@@ -39,6 +39,27 @@ class Delivery(test_store.TableFixture):
         self.assertEqual(self.step()["status"], "escalated")
         self.assertIsNone(self.read("active#b"))
 
+    def test_pickup_wins_race_with_cancellation(self):
+        self.step(candidates=["a"])
+        self.step("accept", "a")
+        original = self.db.transact_write_items
+
+        def race(**kwargs):
+            with patch.object(self.db, "transact_write_items", original):
+                self.step("pickup", "a")
+            return original(**kwargs)
+
+        with patch.object(self.db, "transact_write_items", race):
+            with self.assertRaisesRegex(ValueError, "after pickup"):
+                self.step("cancel", "coordinator")
+        self.assertEqual(self.read("stock#d"), 1)
+        self.assertEqual(self.read("active#a"), "trip")
+
+    def test_empty_roster(self):
+        self.assertEqual(self.step(candidates=[])["status"], "escalated")
+        self.assertEqual(self.step()["status"], "escalated")
+        self.assertEqual(self.step("cancel", "coordinator")["status"], "cancelled")
+
     def test_decline_and_cancel_once(self):
         self.step(candidates=["a", "b"])
         self.assertEqual(self.step("decline", "a")["volunteer"], "b")

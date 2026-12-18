@@ -5,18 +5,58 @@ import json
 ROOT = Path(__file__).parent / "src"
 
 
+def workflow():
+    return {
+        "StartAt": "CheckDelivery", "TimeoutSeconds": 86400,
+        "States": {
+            "CheckDelivery": {
+                "Type": "Task", "Resource": {"Fn::GetAtt": ["Commands", "Arn"]},
+                "Parameters": {"operation": "delivery", "action": "tick",
+                               "job_id.$": "$.job_id", "candidates.$": "$.candidates"},
+                "TimeoutSeconds": 30, "ResultPath": "$.check",
+                "Retry": [{"ErrorEquals": ["States.ALL"], "IntervalSeconds": 2,
+                           "BackoffRate": 2, "MaxAttempts": 3}],
+                "Next": "Decide"},
+            "Decide": {"Type": "Choice", "Choices": [
+                {"Variable": "$.check.accepted", "BooleanEquals": False, "Next": "Rejected"},
+                {"Variable": "$.check.result.status", "StringEquals": "escalated",
+                 "Next": "CoordinatorReview"},
+                {"Variable": "$.check.result.review", "IsNull": False, "Next": "CoordinatorReview"},
+                {"Variable": "$.check.result.status", "StringEquals": "verified", "Next": "Verified"},
+                {"Variable": "$.check.result.status", "StringEquals": "cancelled", "Next": "Cancelled"},
+            ], "Default": "WaitForReply"},
+            "WaitForReply": {"Type": "Wait", "Seconds": 60, "Next": "CheckDelivery"},
+            "Rejected": {"Type": "Fail", "Error": "DeliveryCommandRejected"},
+            "CoordinatorReview": {"Type": "Fail", "Error": "CoordinatorReviewRequired"},
+            "Verified": {"Type": "Succeed"},
+            "Cancelled": {"Type": "Succeed"},
+        },
+    }
+
+
 def build():
-    # Inline the two small modules so deployments require no artifact bucket.
+    # Inline the modules so deployments require no artifact bucket.
     code = "\n".join(
-        line for module in ("relief.py", "store.py", "handler.py")
+        line for module in ("relief.py", "store.py", "delivery.py", "handler.py")
         for line in (ROOT / module).read_text().splitlines()
-        if line not in ("from .relief import Relief", "from .store import Store")
+        if not line.startswith("from .")
     )
     logs = {"Fn::GetAtt": ["Logs", "Arn"]}
     return {
         "AWSTemplateFormatVersion": "2010-09-09",
         "Description": "BlanketConnect private development command processor",
         "Resources": {
+            "WorkflowRole": {"Type": "AWS::IAM::Role", "Properties": {
+                "AssumeRolePolicyDocument": {"Version": "2012-10-17", "Statement": [{
+                    "Effect": "Allow", "Principal": {"Service": "states.amazonaws.com"},
+                    "Action": "sts:AssumeRole"}]},
+                "Policies": [{"PolicyName": "InvokeCommands", "PolicyDocument": {
+                    "Version": "2012-10-17", "Statement": [{
+                        "Effect": "Allow", "Action": "lambda:InvokeFunction",
+                        "Resource": {"Fn::GetAtt": ["Commands", "Arn"]}}]}}]}},
+            "DeliveryFlow": {"Type": "AWS::StepFunctions::StateMachine", "Properties": {
+                "StateMachineType": "STANDARD", "Definition": workflow(),
+                "RoleArn": {"Fn::GetAtt": ["WorkflowRole", "Arn"]}}},
             "Records": {
                 "Type": "AWS::DynamoDB::Table",
                 "DeletionPolicy": "Retain",
@@ -51,6 +91,7 @@ def build():
                              "Code": {"ZipFile": code}}},
         },
         "Outputs": {"TableName": {"Value": {"Ref": "Records"}},
+                    "DeliveryFlowArn": {"Value": {"Ref": "DeliveryFlow"}},
                     "CommandFunction": {"Value": {"Ref": "Commands"}}},
     }
 
