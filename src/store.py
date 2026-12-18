@@ -86,6 +86,8 @@ class Store:
         action, actor, job_id, donor, shelter, quantity = payload
         if job_id and rows == [("jobs", job_id)] and job_id not in model.jobs:
             raise ValueError("Unknown job")
+        if job_id in model.jobs and "workflow" in model.jobs[job_id]:
+            raise ValueError("Use delivery workflow for this job")
         result = model.apply(event_id, action, actor, job_id, donor=donor,
                              shelter=shelter, quantity=quantity)
         slot = []
@@ -94,7 +96,7 @@ class Store:
             prior = self.db.get_item(**address(self.table, key), ConsistentRead=True).get("Item", {})
             if prior:
                 previous = json.loads(prior["body"]["S"])
-                if previous != job_id:
+                if previous and previous != job_id:
                     item = self.db.get_item(**address(self.table, "jobs#" + previous),
                                             ConsistentRead=True).get("Item")
                     if not item or json.loads(item["body"]["S"])["status"] != "verified":

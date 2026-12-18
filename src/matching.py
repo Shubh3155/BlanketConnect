@@ -39,7 +39,7 @@ def candidates(data, routes):
     """Only use actors whose totals can be reconciled to individual receipts."""
     used = Counter()
     for key, job in data.items():
-        if key.startswith("jobs#") and "offer" in job:
+        if key.startswith("jobs#") and "offer" in job and job["status"] != "cancelled":
             for ref in ("offer", "request"):
                 used[job[ref]] += job["count"]
     totals = Counter()
