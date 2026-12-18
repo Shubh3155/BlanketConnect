@@ -1,0 +1,40 @@
+import unittest
+from unittest.mock import patch
+
+import boto3
+from moto import mock_aws
+
+from src.console import Console
+
+
+@mock_aws
+class Coordinator(unittest.TestCase):
+    def setUp(self):
+        self.app = Console(boto3.client("dynamodb", region_name="ap-south-1"))
+
+    def send(self, action, **kwargs):
+        rev = self.app.revision
+        command = dict(action=action, id=str(rev), revision=rev, **kwargs)
+        self.app.update(command)
+        self.app.update(command)
+
+    def test_roundtrip(self):
+        self.send("donate", area="Dadar", quantity=5)
+        self.send("request", area="Kurla", quantity=9, urgency="urgent")
+        self.send("match")
+        job = self.app.view()["jobs"][0]
+        self.assertEqual(job["urgency"], "urgent")
+        for action in ["accept", "pickup", "deliver", "verify"]:
+            self.send(action, job=job["id"])
+        view = self.app.view()
+        self.assertEqual(view["jobs"][0]["status"], "verified")
+        self.assertEqual(sum(e["left"] for e in view["entries"]), 4)
+        self.assertNotIn("remaining", str(view))
+
+    def test_availability_and_stale_actions(self):
+        self.send("availability", actor="V-101")
+        self.assertTrue(self.app.view()["volunteers"][0]["offline"])
+        with self.assertRaises(ValueError):
+            self.app.update(dict(action="match", revision=0, id="other"))
+        with self.assertRaises(ValueError):
+            self.send("request", area="unknown", quantity=2)
