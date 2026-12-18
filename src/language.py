@@ -67,3 +67,35 @@ def parse(body):
             if quantity:
                 return Intent(action, quantity)
     return None
+
+
+REPLIES = {
+    "register": ("Please contact your NGO to register.",
+                 "पंजीकरण के लिए अपनी संस्था से संपर्क करें।",
+                 "Registration ke liye apni NGO se contact karein."),
+    "volunteer": ("Volunteer assignments are unavailable in this demo.",
+                  "इस डेमो में स्वयंसेवकों को अभी काम नहीं सौंपा जा सकता।",
+                  "Is demo mein volunteer assignments abhi available nahi hain."),
+    "clarify": ("Nothing recorded. Send one exact quantity, e.g. DONATE 5 or REQUEST 5.",
+                "कुछ दर्ज नहीं हुआ। सही संख्या के साथ एक संदेश भेजें, जैसे DONATE 5 या REQUEST 5।",
+                "Kuch record nahi hua. Ek exact quantity bhejein, jaise DONATE 5 ya REQUEST 5."),
+    "denied": ("Your registered role cannot use that command.",
+               "आपकी पंजीकृत भूमिका में यह अनुमति नहीं है।",
+               "Aapke registered role mein yeh allowed nahi hai."),
+    "donate": ("Donation recorded. Blankets offered: {n}.",
+               "दान दर्ज हुआ। कंबलों की संख्या {n} है।",
+               "{n} kambal ka donation record ho gaya."),
+    "request": ("Request recorded. Blankets needed: {n}.",
+                "अनुरोध दर्ज हुआ। कंबलों की संख्या {n} है।",
+                "{n} kambal ki request record ho gayi."),
+}
+
+
+def response(body, result, quantity):
+    language = 0
+    if re.search("[ऀ-ॿ]", body):
+        language = 1
+    elif re.search(r"\b(?:kambh?als?|mujhe|hum|humein|hume|hamein|hame|humko|main|mai|"
+                   r"chaiye|chahiye|chahie|hai|hain|ya|nahi|karna)\b", body.casefold()):
+        language = 2
+    return REPLIES[result][language].format(n=quantity)

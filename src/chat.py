@@ -1,26 +1,23 @@
 """Local adapter. Inject a trusted directory and an idempotent reply sink."""
 from hashlib import sha256
-import re
+from .language import parse, response
 
 
 def receiver(store, directory, reply):
     def receive(mid, sender, body):
         key = "wa:" + sha256(mid.encode()).hexdigest()
         role, actor = directory.get(sender, (None, None))
-        match = re.fullmatch(r"(donate|request) +([1-9][0-9]{0,5})", body.strip().lower())
+        intent = parse(body)
         if not actor:
-            answer = "Please contact your NGO to register."
+            result = "register"
         elif role == "volunteer":
-            answer = "Volunteer assignments are not available in this demo yet."
-        elif not match:
-            answer = "Send DONATE 5 as a donor or REQUEST 5 as a shelter."
+            result = "volunteer"
+        elif not intent:
+            result = "clarify"
+        elif role != {"donate": "donor", "request": "shelter"}[intent.action]:
+            result = "denied"
         else:
-            action, count = match.groups()
-            if role != {"donate": "donor", "request": "shelter"}[action]:
-                answer = "Your registered role cannot use that command."
-            else:
-                store.apply(key, action, actor, quantity=int(count))
-                label = "Donation" if action == "donate" else "Request"
-                answer = f"{label} recorded for {count} blanket(s)."
-        reply(key, sender, answer)
+            store.apply(key, intent.action, actor, quantity=intent.quantity)
+            result = intent.action
+        reply(key, sender, response(body, result, intent.quantity if intent else None))
     return receive

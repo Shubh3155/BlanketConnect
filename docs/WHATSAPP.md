@@ -7,7 +7,18 @@ No messages leave the tests. Use synthetic data only.
 Donors send `DONATE 5`, shelters send `REQUEST 5`. Each new message ID adds quantity.
 The trusted directory maps sender IDs to (role, pseudonymous actor). Never derive roles from text.
 Volunteer replies are informational. Media and delivery receipts are ignored.
-Free text gets instructions instead of changing inventory.
+
+## Multilingual text
+
+The offline parser accepts explicit statements such as “I have five blankets to donate”,
+“हमें १२ कंबल चाहिए” and “Main teen kambal de sakta hu”. It supports digits from
+1 to 999999 and common number words from one to twenty. Send one command per message.
+An accepted statement updates inventory immediately for the corresponding registered role.
+
+Unrecognized wording, locations, ranges, negation and extra clauses fall back to a
+clarification with structured examples. Reply language uses Devanagari first, then
+common Hinglish words, then English. These are limited rules, not a translation service.
+Run `python -m unittest -v test_language test_chat` to check the examples and replay behavior.
 
 The Store uses the hashed WhatsApp message ID for transactional replay protection.
 The injected reply sink must deduplicate by that same key across retries.

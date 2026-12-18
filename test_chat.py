@@ -43,3 +43,28 @@ class Chat(test_store.TableFixture):
         self.assertFalse(self.batch(items)["batchItemFailures"])
         self.assertEqual(len(self.out), 5)
         self.assertEqual(self.db.scan(TableName="relief")["Count"], 0)
+
+    def test_multilingual_replay_and_replies(self):
+        messages = [text("मैं पाँच कंबल दान करना चाहती हूँ।"),
+                    text("Humein ८ blankets chahiye", "home", "m2"),
+                    text("We need two blankets", "home", "m3"),
+                    text("Main teen kambal de sakta hu", mid="m4")]
+        for _ in range(2):
+            self.assertFalse(self.batch(messages)["batchItemFailures"])
+        self.assertEqual(self.read("stock#d"), 8)
+        self.assertEqual(self.read("needs#s"), 10)
+        replies = [answer for sender, answer in self.out.values()]
+        self.assertEqual(len(replies), 4)
+        for prefix in ("दान दर्ज", "अनुरोध दर्ज", "Request recorded", "3 kambal"):
+            self.assertTrue(any(answer.startswith(prefix) for answer in replies))
+
+    def test_multilingual_clarifications_and_permissions(self):
+        messages = [text("हमें दो कंबल चाहिए"), text("I can donate 5 blankets", "home", "2"),
+                    text("Mujhe 5 ya 6 kambal chahiye", "home", "3"),
+                    text("मुझे कंबल नहीं चाहिए", "home", "4"),
+                    text("We need five blankets", "unknown", "5")]
+        self.assertFalse(self.batch(messages)["batchItemFailures"])
+        self.assertEqual(self.db.scan(TableName="relief")["Count"], 0)
+        replies = [answer for sender, answer in self.out.values()]
+        for fragment in ("अनुमति", "registered role", "Ek exact", "कुछ दर्ज", "NGO"):
+            self.assertTrue(any(fragment in answer for answer in replies))
