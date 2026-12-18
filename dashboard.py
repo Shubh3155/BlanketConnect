@@ -14,6 +14,8 @@ from src.console import Console, ROUTES
 from src.outlook import plan
 from src.weather import Weather
 from src.geography import RoadRouter
+from src.tracking import Tracking
+from time import monotonic
 
 
 ROOT = Path(__file__).parent / "dashboard"
@@ -51,6 +53,15 @@ class Auth:
             return False
 
 
+class DashboardServer(ThreadingHTTPServer):
+    last_sweep = 0
+
+    def service_actions(self):
+        if monotonic() - self.last_sweep > 5:
+            self.last_sweep = monotonic()
+            self.tracking.prune()
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -63,6 +74,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
         self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Permissions-Policy", "geolocation=(self)")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(raw)
@@ -73,6 +85,8 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == "/config" and not write:
             return self.respond(self.server.auth.config)
+        if path in ("/gps", "/positions", "/invite", "/revoke"):
+            return self.location_request(path, write)
         if path == "/api" or (path in ("/outlook", "/route") and not write):
             if not self.server.auth.allowed(self.headers.get("Authorization", "")):
                 return self.respond({}, 401)
@@ -107,14 +121,42 @@ class Handler(BaseHTTPRequestHandler):
                     self.server.app.update(json.loads(self.rfile.read(size)))
                 except (KeyError, TypeError, ValueError) as error:
                     return self.respond({"error": str(error)}, 400)
-            return self.respond(dict(self.server.app.view(), outlookEnabled=True))
+            return self.respond(dict(self.server.app.view(), outlookEnabled=True, gpsEnabled=True))
         if not write and path in ("/", "/app.js", "/style.css", "/login.js",
+                                  "/volunteer.html", "/volunteer.js", "/sharing.mjs",
                                   "/map.js", "/vendor/leaflet.js", "/vendor/leaflet.css"):
             file = ROOT / (path[1:] or "index.html")
             if file.is_file():
-                return self.respond(file.read_bytes(), mime="text/javascript" if path.endswith(".js")
+                return self.respond(file.read_bytes(), mime="text/javascript" if path.endswith((".js", ".mjs"))
                                     else mimetypes.guess_type(file.name)[0])
         self.respond({}, 404)
+
+    def location_request(self, path, write):
+        tracker = self.server.tracking
+        owner = self.headers.get("X-Map-Session", "")
+        if path != "/gps":
+            if not 32 <= len(owner) <= 80 or not self.server.auth.allowed(self.headers.get("Authorization", "")):
+                return self.respond({}, 401)
+        if path == "/positions" and not write:
+            return self.respond(tracker.visible(owner))
+        if (not write or self.headers.get("Origin") != "http://" + self.headers["Host"]
+                or self.headers.get("Content-Type") != "application/json"):
+            return self.respond({}, 403)
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+            if not 0 < size <= 1024:
+                return self.respond({}, 400)
+            data = json.loads(self.rfile.read(size))
+            if path == "/gps":
+                return self.respond(tracker.receive(data))
+            if path == "/invite":
+                return self.respond(tracker.invite(owner, data["job"]))
+            if path == "/revoke":
+                tracker.revoke(owner, data["job"])
+                return self.respond({})
+        except (ValueError, KeyError, TypeError, OverflowError):
+            pass
+        self.respond({"error": "Invalid or expired sharing session"}, 400)
 
     def do_GET(self):
         self.handle_request(False)
@@ -124,11 +166,12 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    with mock_aws(), ThreadingHTTPServer(("127.0.0.1", PORT), Handler) as server:
+    with mock_aws(), DashboardServer(("127.0.0.1", PORT), Handler) as server:
         server.auth = Auth()
         server.weather = Weather()
         server.router = RoadRouter()
         server.app = Console(boto3.client("dynamodb", region_name="ap-south-1"))
         server.app.seed()
+        server.tracking = Tracking(server.app)
         print(ORIGIN, flush=True)
         server.serve_forever()
