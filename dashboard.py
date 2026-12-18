@@ -13,6 +13,7 @@ from moto import mock_aws
 from src.console import Console, ROUTES
 from src.outlook import plan
 from src.weather import Weather
+from src.geography import RoadRouter
 
 
 ROOT = Path(__file__).parent / "dashboard"
@@ -60,7 +61,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(raw)))
         self.send_header("Cache-Control", "no-store")
-        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
@@ -72,9 +73,15 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == "/config" and not write:
             return self.respond(self.server.auth.config)
-        if path == "/api" or (path == "/outlook" and not write):
+        if path == "/api" or (path in ("/outlook", "/route") and not write):
             if not self.server.auth.allowed(self.headers.get("Authorization", "")):
                 return self.respond({}, 401)
+            if path == "/route":
+                args = parse_qs(urlsplit(self.path).query)
+                try:
+                    return self.respond(self.server.router.route(args["from"][0], args["to"][0]))
+                except (RequestException, KeyError, IndexError, TypeError, ValueError):
+                    return self.respond({"error": "Road preview unavailable"}, 503)
             if path == "/outlook":
                 args = parse_qs(urlsplit(self.path).query)
                 try:
@@ -101,7 +108,8 @@ class Handler(BaseHTTPRequestHandler):
                 except (KeyError, TypeError, ValueError) as error:
                     return self.respond({"error": str(error)}, 400)
             return self.respond(dict(self.server.app.view(), outlookEnabled=True))
-        if not write and path in ("/", "/app.js", "/style.css", "/login.js"):
+        if not write and path in ("/", "/app.js", "/style.css", "/login.js",
+                                  "/map.js", "/vendor/leaflet.js", "/vendor/leaflet.css"):
             file = ROOT / (path[1:] or "index.html")
             if file.is_file():
                 return self.respond(file.read_bytes(), mime="text/javascript" if path.endswith(".js")
@@ -119,6 +127,7 @@ if __name__ == "__main__":
     with mock_aws(), ThreadingHTTPServer(("127.0.0.1", PORT), Handler) as server:
         server.auth = Auth()
         server.weather = Weather()
+        server.router = RoadRouter()
         server.app = Console(boto3.client("dynamodb", region_name="ap-south-1"))
         server.app.seed()
         print(ORIGIN, flush=True)

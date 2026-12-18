@@ -1,6 +1,5 @@
-"""Single-coordinator sandbox. All actors and route costs are synthetic."""
+"""Single-coordinator sandbox with synthetic actors and area-based distances."""
 import time
-from math import hypot
 from threading import RLock
 
 from .delivery import delivery
@@ -8,11 +7,7 @@ from .approval import may_verify, proposal
 from .matching import reserve, snapshot, unpack
 from .store import Store
 
-POINTS = {"Borivali": (33, 10), "Malad": (30, 24), "Goregaon": (35, 35),
-          "Andheri": (32, 48), "Powai": (62, 41), "Bandra": (30, 66),
-          "Kurla": (53, 62), "Dadar": (38, 82), "Thane": (83, 12)}
-ROUTES = {(a, b): hypot(x-u, y-v) for a, (x, y) in POINTS.items()
-          for b, (u, v) in POINTS.items() if a != b}
+from .geography import POINTS, ROUTES
 
 
 class Console:
