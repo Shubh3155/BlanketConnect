@@ -1,13 +1,13 @@
 """Local adapter. Inject a trusted directory and an idempotent reply sink."""
 from hashlib import sha256
-from .language import parse, response
+from .language import details, response
 
 
 def receiver(store, directory, reply):
     def receive(mid, sender, body):
         key = "wa:" + sha256(mid.encode()).hexdigest()
         role, actor = directory.get(sender, (None, None))
-        intent = parse(body)
+        intent, attributes = details(body)
         if not actor:
             result = "register"
         elif role == "volunteer":
@@ -17,7 +17,10 @@ def receiver(store, directory, reply):
         elif role != {"donate": "donor", "request": "shelter"}[intent.action]:
             result = "denied"
         else:
-            store.apply(key, intent.action, actor, quantity=intent.quantity)
+            store.apply(key, intent.action, actor, quantity=intent.quantity, **attributes)
             result = intent.action
-        reply(key, sender, response(body, result, intent.quantity if intent else None))
+        answer = response(body, result, intent.quantity if intent else None)
+        if result in ("donate", "request") and "area" in attributes:
+            answer += " · " + attributes["area"]
+        reply(key, sender, answer)
     return receive

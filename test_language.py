@@ -1,9 +1,20 @@
 import unittest
 
-from src.language import parse
+from src.language import details, parse
 
 
 class Language(unittest.TestCase):
+    def test_areas(self):
+        for message, area in [("In Navi Mumbai, we need 5 blankets", "Navi Mumbai"),
+                              ("हमें दादर में ५ कंबल चाहिए", "Dadar"),
+                              ("Bandra ke paas mujhe 5 kambal chahiye", "Bandra")]:
+            self.assertEqual(details(message), (("request", 5), {"area": area}))
+
+    def test_no_guessing_places(self):
+        for message in ["REQUEST 5 in Delhi, Mumbai", "REQUEST 5 near unknown",
+                        "REQUEST 5 in Dadar or Bandra", "REQUEST 5 at 12 Main Street"]:
+            self.assertEqual(details(message), (None, {}))
+
     def test_offers(self):
         for body, count in [
             ("I have five blankets to donate.", 5), ("We can donate 12 blankets!", 12),

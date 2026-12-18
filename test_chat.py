@@ -6,6 +6,15 @@ from src.store import Store
 
 
 class Chat(test_store.TableFixture):
+    def test_area_receipt(self):
+        for _ in range(2):
+            self.assertFalse(self.batch([text("I have 5 blankets to donate near Andheri, Mumbai.")])["batchItemFailures"])
+        self.assertEqual(self.read("stock#d"), 5)
+        key = next(iter(self.out))
+        self.assertEqual(self.read("event#" + key)["attributes"], {"area": "Andheri"})
+        with self.assertRaises(ValueError):
+            self.send(key, "donate", "d", quantity=5, area="Dadar")
+
     def setUp(self):
         super().setUp()
         self.out = {}

@@ -52,8 +52,44 @@ def normalize(body):
     return " ".join(value.split()).rstrip(".!।").strip()
 
 
-def parse(body):
+AREAS = {
+    "Mumbai": "मुंबई मुम्बई", "Andheri": "अंधेरी", "Bandra": "बांद्रा बांदरा",
+    "Dadar": "दादर", "Kurla": "कुर्ला", "Borivali": "बोरीवली बोरिवली",
+    "Malad": "मलाड", "Powai": "पवई", "Goregaon": "गोरेगांव गोरेगाँव",
+    "Thane": "ठाणे", "Delhi": "दिल्ली", "Pune": "पुणे",
+}
+ALIASES = {normalize(alias): area for area, names in AREAS.items()
+           for alias in [area, *names.split()]}
+ALIASES.update({"navi mumbai": "Navi Mumbai", "नवी मुंबई": "Navi Mumbai"})
+PLACE = re.compile(
+    r"(?:^|[ ,])(?:(?:in|near|at|from) +(?P<en>{0})|"
+    r"(?P<local>{0}) +(?:mein|me|में|से|se|ke paas|के पास))(?=$|[ ,])".format(
+        "(?:" + "|".join(map(re.escape, sorted(ALIASES, key=len, reverse=True))) +
+        ")(?:,? (?:mumbai|मुंबई))?"))
+
+
+def details(body):
     value = normalize(body)
+    attributes = {}
+    place = PLACE.search(value)
+    if place:
+        name = place["en"] or place["local"]
+        if name not in ALIASES:
+            name = name.rsplit(" ", 1)[0].rstrip(",")
+            if ALIASES[name] in {"Delhi", "Pune", "Thane", "Mumbai", "Navi Mumbai"}:
+                return None, {}
+        attributes["area"] = ALIASES[name]
+        value = " ".join(part.strip(" ,") for part in
+                         (value[:place.start()], value[place.end():])).strip()
+    intent = _command(value)
+    return intent, attributes if intent else {}
+
+
+def parse(body):
+    return details(body)[0]
+
+
+def _command(value):
     command = re.fullmatch(r"(donate|request) ([1-9][0-9]{0,5})", value)
     if command:
         return Intent(command[1], int(command[2]))

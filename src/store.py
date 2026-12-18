@@ -27,7 +27,15 @@ class Store:
     def __init__(self, client, table):
         self.db, self.table = client, table
 
-    def apply(self, event_id, action, actor, job_id="", *, donor="", shelter="", quantity=0):
+    def apply(self, event_id, action, actor, job_id="", *, donor="", shelter="", quantity=0,
+              area=None):
+        attributes = {}
+        if area is not None:
+            if action not in ("donate", "request") or area not in (
+                    "Mumbai", "Andheri", "Bandra", "Dadar", "Kurla", "Borivali", "Malad",
+                    "Powai", "Goregaon", "Thane", "Delhi", "Pune", "Navi Mumbai"):
+                raise ValueError("Invalid area")
+            attributes["area"] = area
         payload = [action, actor, job_id, donor, shelter, quantity]
         if type(quantity) is not int or not 0 <= quantity <= 1000000:
             raise ValueError("Invalid quantity")
@@ -47,20 +55,20 @@ class Store:
         keys = ["event#" + event_id] + [kind + "#" + name for kind, name in rows]
         for attempt in range(7):
             try:
-                return self._commit(keys, rows, event_id, payload)
+                return self._commit(keys, rows, event_id, payload, attributes)
             except self.db.exceptions.TransactionCanceledException as exc:
                 codes = {r.get("Code") for r in exc.response.get("CancellationReasons", [])}
                 if attempt == 6 or codes - {"None", "ConditionalCheckFailed", "TransactionConflict"}:
                     raise
                 time.sleep(random.uniform(0, 0.01 * 2**attempt))
 
-    def _commit(self, keys, rows, event_id, payload):
+    def _commit(self, keys, rows, event_id, payload, attributes):
         response = self.db.transact_get_items(TransactItems=[
             {"Get": address(self.table, key)} for key in keys])
         old = [r.get("Item", {}) for r in response["Responses"]]
         if old[0]:
             receipt = json.loads(old[0]["body"]["S"])
-            if receipt["command"] != payload:
+            if receipt["command"] != payload or receipt.get("attributes", {}) != attributes:
                 raise ValueError("Event ID reused with different content")
             return receipt["result"]
 
@@ -77,6 +85,8 @@ class Store:
         result = model.apply(event_id, action, actor, job_id, donor=donor,
                              shelter=shelter, quantity=quantity)
         values = [{"command": payload, "result": result}]
+        if attributes:
+            values[0]["attributes"] = attributes
         for kind, name in rows:
             value = getattr(model, kind)[name]
             if kind == "jobs":
