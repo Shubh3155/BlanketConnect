@@ -23,12 +23,40 @@ class Coordinator(unittest.TestCase):
         self.send("match")
         job = self.app.view()["jobs"][0]
         self.assertEqual(job["urgency"], "urgent")
-        for action in ["accept", "pickup", "deliver", "verify"]:
+        for action in ["accept", "pickup", "deliver"]:
             self.send(action, job=job["id"])
+        with self.assertRaisesRegex(ValueError, "Cedar denied"):
+            self.send("verify_volunteer", job=job["id"])
+        self.assertEqual(self.app.view()["jobs"][0]["status"], "awaiting_receipt")
+        self.send("verify", job=job["id"])
         view = self.app.view()
         self.assertEqual(view["jobs"][0]["status"], "verified")
         self.assertEqual(sum(e["left"] for e in view["entries"]), 4)
         self.assertNotIn("remaining", str(view))
+
+    def test_priority_preview_and_approval(self):
+        self.send("donate", area="Dadar", quantity=12)
+        self.send("request", area="Dadar", quantity=10, urgency="normal")
+        self.send("request", area="Kurla", quantity=19, urgency="urgent")
+        before = self.app.view()
+        plan = before["proposal"]
+        self.assertEqual((plan["dropoff"], plan["nearest"]["area"]), ("Kurla", "Dadar"))
+        self.assertEqual(plan["need"] - plan["count"], 7)
+        self.assertEqual(before["jobs"], [])
+        self.assertTrue(plan["allowed"])
+        self.send("match")
+        job = self.app.view()["jobs"][0]
+        self.assertEqual((job["count"], job["dropoff"]), (plan["count"], plan["dropoff"]))
+
+    def test_no_volunteers_no_reservation(self):
+        self.send("donate", area="Powai", quantity=10)
+        self.send("request", area="Powai", quantity=8)
+        self.app.offline.update(self.app.roster)
+        self.assertFalse(self.app.view()["proposal"]["allowed"])
+        with self.assertRaisesRegex(ValueError, "Cedar denied"):
+            self.send("match")
+        self.assertEqual(self.app.view()["jobs"], [])
+        self.assertEqual(sum(r["left"] for r in self.app.view()["entries"]), 18)
 
     def test_availability_and_stale_actions(self):
         self.send("availability", actor="V-101")

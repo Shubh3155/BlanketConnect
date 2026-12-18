@@ -1,5 +1,12 @@
 # BlanketConnect
 
+**Winter Hacks demo** · [Two-minute walkthrough](docs/WINTER.md) ·
+[Local Cedar policies](src/relief.cedar) · [Coordinator guide](docs/DASHBOARD.md)
+
+When two shelters need the same batch, compare a nearby delivery with the
+highest-priority one. See the shortage before approval, then count the blankets
+only when the receiving shelter verifies them.
+
 Run `python dashboard.py` after installing the development dependencies. Open the
 [local NGO dashboard](http://localhost:8876/) to use synthetic data. See the
 [coordinator guide](docs/DASHBOARD.md) for workflows and optional sign-in.

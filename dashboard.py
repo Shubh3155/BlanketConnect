@@ -13,7 +13,7 @@ from src.console import Console
 
 
 ROOT = Path(__file__).parent / "dashboard"
-PORT = 8876
+PORT = int(os.getenv("BC_PORT", "8876"))
 ORIGIN = f"http://localhost:{PORT}"
 
 

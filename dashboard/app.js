@@ -69,7 +69,7 @@ function render(){
   const n=urgent.length+escalated.length
   $('#alerts').innerHTML=icon('Alerts')+(n?'<i></i>':'')
   $('nav').innerHTML=pages.map(name=>`<button data-page="${name}" class="${page===name?'active':''}">${icon(name)}${name}${name==='Alerts'&&n?`<span class="spacer"></span>${n}`:''}</button>`).join('')
-  const heading=`<div class="heading"><div><h1>${page==='Overview'?'Operations overview':page}</h1><p>Mumbai · Synthetic data · Local sandbox</p></div><div class="spacer"></div><button data-match>Run match</button><button class="primary" data-add>${icon('add')} New record</button></div>`
+  const heading=`<div class="heading"><div><h1>${page==='Overview'?'Operations overview':page}</h1><p>Mumbai · Synthetic data · Local sandbox</p></div><div class="spacer"></div><button data-add>${icon('add')} New record</button><button class="primary" data-match>Review match ${icon('arrow')}</button></div>`
   const metrics=`<div class="metrics">${[
     ['Donations','Available stock',sum(stock,'left'),'Blankets ready to match',''],
     ['Requests','Unmet demand',sum(needs,'left'),urgent.length+' urgent requests','amber'],
@@ -97,6 +97,30 @@ function render(){
   }
   $('#page').innerHTML=heading+body
 }
+function reviewMatch(){
+  if(!('proposal' in state)){
+    return show('Older sandbox','<p>This session runs without Cedar. Open the updated sandbox to preview matches, or continue with the old matching flow.</p><button data-approve>Run legacy match</button>')
+  }
+  const p=state.proposal
+  if(!p) return show('No eligible route','<p>Add available stock and an open shelter request to compare matches.</p>')
+  const closest=p.nearest
+  const reason=closest.area===p.dropoff && closest.urgency===p.urgency
+    ? 'The closest available route also meets the highest current priority.'
+    : `Choosing by distance alone would send ${closest.count} to ${closest.area} (${labels[closest.urgency]||'Routine'}). This request has higher priority.`
+  show('Review match',`
+    <section class="plan">
+      <div class="row">${badge(p.urgency||'normal')}<span>${p.alternatives} eligible pairs</span></div>
+      <h2>${p.pickup} → ${p.dropoff}</h2>
+      <p>${p.donor} · ${p.stock} available &nbsp; / &nbsp; ${p.shelter} · ${p.need} needed</p>
+      <strong>${p.count} of ${p.need} blankets</strong>
+      <div class="bar"><i style="width:${100*p.count/p.need}%"></i></div>
+      <b>${p.need-p.count} still needed · ${p.stock-p.count} left at pickup</b>
+    </section>
+    <h3>Why this route?</h3><p>${reason}</p>
+    <div class="row"><b>Cedar · Local AWS open source</b><span class="pill ${p.allowed?'green':'red'}">${p.allowed?'Allow':'Deny'}</span></div>
+    <p>${p.allowed?`Quantity fits stock and demand. Volunteers available: ${p.available}. Approval reserves stock and starts a timed offer.`:'No volunteers available. Make a volunteer available before reserving stock.'}</p>
+    <div class="row"><button data-close>Back</button><button class="primary" data-approve ${p.allowed?'':'disabled'}>Approve &amp; offer</button></div>`)
+}
 function newRecord(){
   show('New record',`<form><label>Record type<select name="action"><option value="donate">Donation</option><option value="request" ${page==='Requests'?'selected':''}>Shelter request</option></select></label>
     <label>Area<select name="area">${Object.keys(state.areas).map(a=>'<option>'+a+'</option>').join('')}</select></label>
@@ -114,8 +138,8 @@ function newRecord(){
 }
 function inspect(id){
   const job=state.jobs.find(j=>j.id===id)
-  const actions={offered:['accept','decline','cancel'],assigned:['pickup','decline','cancel'],in_transit:['deliver'],awaiting_receipt:['verify'],escalated:['cancel']}
-  const titles={accept:'Accept',decline:'Decline',cancel:'Cancel job',pickup:'Pick up',deliver:'Mark delivered',verify:'Verify receipt'}
+  const actions={offered:['accept','decline','cancel'],assigned:['pickup','decline','cancel'],in_transit:['deliver'],awaiting_receipt:['verify','verify_volunteer'],escalated:['cancel']}
+  const titles={accept:'Accept',decline:'Decline',cancel:'Cancel job',pickup:'Pick up',deliver:'Mark delivered',verify:'Verify as shelter',verify_volunteer:'Try as volunteer'}
   const clock=t=>new Date(t*1000).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})
   show(id,`<h2>${job.pickup} → ${job.dropoff}</h2><p>${job.count} blankets · ${job.volunteer||'Unassigned'} · ${labels[job.status]}</p>
     <p>${job.review?'Coordinator review required':job.deadline?'Deadline '+clock(job.deadline)+' IST':''}</p>
@@ -141,7 +165,7 @@ async function save(data,destination){
     await refresh({...data,id:crypto.randomUUID(),revision:modal.open?dialogRevision:state.revision})
     modal.close()
     if(destination) navigate(destination)
-    notify(data.action==='match'?'Delivery created. Open it to review the offer.':'Records updated')
+    notify(data.action==='match'?'Delivery created. Open it to review the offer.':data.action==='verify'?'Cedar allowed shelter verification. Impact updated.':'Records updated')
   }catch(e){
     if(modal.open) $('#error').textContent=e.message
     else notify(e.message)
@@ -162,7 +186,8 @@ document.addEventListener('click',e=>{
   if(d.page) navigate(d.page)
   if('close' in d) modal.close()
   if('add' in d) newRecord()
-  if('match' in d) save({action:'match'},'Deliveries')
+  if('match' in d) reviewMatch()
+  if('approve' in d) save({action:'match'},'Deliveries')
   if(d.job) inspect(d.job)
   if(d.vol) save({action:'availability',actor:d.vol})
   if(d.action && (d.action!=='cancel'||confirm('Cancel this delivery and restore stock and demand?'))) save({action:d.action,job:d.id})

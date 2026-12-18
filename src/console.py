@@ -4,6 +4,7 @@ from math import hypot
 from threading import RLock
 
 from .delivery import delivery
+from .approval import may_verify, proposal
 from .matching import reserve, snapshot, unpack
 from .store import Store
 
@@ -57,7 +58,16 @@ class Console:
     def records(self):
         return unpack(snapshot(self.store))
 
+    def preview(self, data):
+        free = sum(not data.get("active#" + v) for v in self.roster.keys() - self.offline)
+        return proposal(data, ROUTES, free)
+
     def match(self):
+        plan = self.preview(self.records())
+        if not plan:
+            raise ValueError("No compatible stock and demand remain")
+        if not plan["allowed"]:
+            raise ValueError("Cedar denied allocation. Check volunteer availability and quantities.")
         self.sequence += 1
         job = reserve(self.store, "BC-" + str(self.sequence), ROUTES)
         if not job:
@@ -70,8 +80,11 @@ class Console:
 
     def advance(self, job, action):
         item = self.records().get("jobs#" + job)
-        if not item or action not in ("accept", "decline", "pickup", "deliver", "verify", "cancel"):
+        if not item or action not in ("accept", "decline", "pickup", "deliver", "verify", "verify_volunteer", "cancel"):
             raise ValueError("Invalid delivery update")
+        if action in ("verify", "verify_volunteer"):
+            if not may_verify(job, item, volunteer=action == "verify_volunteer"):
+                raise ValueError("Cedar denied verification. Only the receiving shelter can confirm receipt.")
         actor = {"verify": item["shelter"], "cancel": "coordinator"}.get(action, item["volunteer"])
         delivery(self.store, job, action, actor, unavailable=self.offline)
 
@@ -114,7 +127,8 @@ class Console:
     def view(self):
         with self.lock:
             data = self.refresh()
-            result = dict(revision=self.revision, areas=POINTS, jobs=[], entries=[], volunteers=[])
+            result = dict(revision=self.revision, areas=POINTS, jobs=[], entries=[], volunteers=[],
+                          proposal=self.preview(data))
             for key, item in sorted(data.items(), reverse=True):
                 if key.startswith("jobs#"):
                     flow = item["workflow"]

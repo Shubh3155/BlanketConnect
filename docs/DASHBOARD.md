@@ -4,14 +4,18 @@ Install the development dependencies in a virtual environment with
 `python -m pip install -r requirements-dev.txt`. Run `python dashboard.py` and open
 [localhost:8876](http://localhost:8876/). No JavaScript build or AWS keys are needed.
 The process listens on loopback. Stop it with Ctrl+C. Restart to reset all records.
+Set BC_PORT to a different port to run an independent second sandbox.
 
 ## Try a delivery
 
 1. Review unallocated stock, unmet demand and urgent shelters on Overview.
 2. Use New record to enter a donation or a shelter request. Each record receives a synthetic ID.
-3. Use Run match once per delivery. Open the new delivery ID to simulate an acceptance
+3. Use Review match to compare urgency-first and nearest-only choices. Check the
+   quantities and local Cedar decision. Approve & offer reserves a single allocation.
+   Open the new delivery ID to simulate an acceptance
    or decline. Before pickup, cancelling returns stock and demand to the queue.
-4. Simulate pickup, delivery and verification. Only verified blankets count toward impact.
+4. Simulate pickup and delivery. Try as volunteer demonstrates a denied self-verification.
+   Verify as shelter records receipt. Only verified blankets count toward impact.
 5. Review availability in Volunteers. Offline volunteers are skipped on future offers.
    Alerts lists urgent unmet demand and delivery exceptions.
 
