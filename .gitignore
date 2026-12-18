@@ -1,0 +1,15 @@
+.env*
+!.env.example
+.aws/
+.aws-sam/
+cdk.out/
+*.pem
+*.key
+.venv/
+__pycache__/
+*.py[cod]
+*.sqlite*
+node_modules/
+coverage/
+.DS_Store
+data/
