@@ -1,6 +1,6 @@
 """Local adapter. Inject a trusted directory and an idempotent reply sink."""
 from hashlib import sha256
-from .language import details, response
+from .language import details, response, urgency_label
 
 
 def receiver(store, directory, reply):
@@ -22,5 +22,7 @@ def receiver(store, directory, reply):
         answer = response(body, result, intent.quantity if intent else None)
         if result in ("donate", "request") and "area" in attributes:
             answer += " · " + attributes["area"]
+        if result in ("donate", "request") and "urgency" in attributes:
+            answer += " · " + urgency_label(body, attributes["urgency"])
         reply(key, sender, answer)
     return receive

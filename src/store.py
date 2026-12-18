@@ -28,8 +28,12 @@ class Store:
         self.db, self.table = client, table
 
     def apply(self, event_id, action, actor, job_id="", *, donor="", shelter="", quantity=0,
-              area=None):
+              area=None, urgency=None):
         attributes = {}
+        if urgency is not None:
+            if action not in ("donate", "request") or urgency not in ("urgent", "today", "normal"):
+                raise ValueError("Invalid urgency")
+            attributes["urgency"] = urgency
         if area is not None:
             if action not in ("donate", "request") or area not in (
                     "Mumbai", "Andheri", "Bandra", "Dadar", "Kurla", "Borivali", "Malad",

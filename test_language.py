@@ -4,6 +4,26 @@ from src.language import details, parse
 
 
 class Language(unittest.TestCase):
+    def test_priority(self):
+        for message, priority in [
+            ("We urgently need 5 blankets in Dadar", "urgent"),
+            ("Urgent! We need 5 blankets in Dadar tonight", "urgent"),
+            ("हमें दादर में आज रात ५ कंबल चाहिए", "today"),
+            ("Mujhe Dadar mein turant 5 kambal chahiye", "urgent"),
+            ("REQUEST 5 near Dadar, not urgent", "normal"),
+            ("Dadar mein 5 kambal chahiye, jaldi nahi hai", "normal"),
+            ("दादर में ५ कंबल चाहिए, जल्दी नहीं है", "normal"),
+        ]:
+            with self.subTest(message=message):
+                self.assertEqual(details(message), (("request", 5), {"area": "Dadar", "urgency": priority}))
+
+    def test_no_implied_urgency(self):
+        self.assertEqual(details("REQUEST 900"), (("request", 900), {}))
+        for message in ["urgent REQUEST 5 no rush", "not urgently needed",
+                        "We do not need 5 blankets urgently", "urgent REQUEST 3 or 5",
+                        "हमें अभी ५ कंबल नहीं चाहिए", "URGENT REQUEST 5?"]:
+            self.assertEqual(details(message), (None, {}))
+
     def test_areas(self):
         for message, area in [("In Navi Mumbai, we need 5 blankets", "Navi Mumbai"),
                               ("हमें दादर में ५ कंबल चाहिए", "Dadar"),

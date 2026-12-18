@@ -6,6 +6,21 @@ from src.store import Store
 
 
 class Chat(test_store.TableFixture):
+    def test_priority_is_per_message(self):
+        messages = [text("हमें दादर में तुरंत ५ कंबल चाहिए", "home"),
+                    text("We need two blankets in Kurla today", "home", "m2")]
+        for _ in range(2):
+            self.assertFalse(self.batch(messages)["batchItemFailures"])
+        self.assertEqual(self.read("needs#s"), 7)
+        first, second = self.out
+        self.assertIn("Dadar · तुरंत", self.out[first][1])
+        self.assertEqual(self.read("event#" + first)["attributes"],
+                         {"urgency": "urgent", "area": "Dadar"})
+        self.assertEqual(self.read("event#" + second)["attributes"],
+                         {"urgency": "today", "area": "Kurla"})
+        with self.assertRaises(ValueError):
+            self.send(first, "request", "s", quantity=5, area="Dadar", urgency="normal")
+
     def test_area_receipt(self):
         for _ in range(2):
             self.assertFalse(self.batch([text("I have 5 blankets to donate near Andheri, Mumbai.")])["batchItemFailures"])

@@ -68,9 +68,29 @@ PLACE = re.compile(
         ")(?:,? (?:mumbai|मुंबई))?"))
 
 
+URGENCY = {
+    "normal": ("not urgent", "no rush", "urgent nahi hai", "urgent nahi",
+               "jaldi nahi hai", "जल्दी नहीं है", "तुरंत नहीं"),
+    "urgent": ("urgent", "urgently", "asap", "immediately", "right now",
+               "emergency", "abhi", "turant", "jaldi", "अभी", "तुरंत", "तुरन्त", "जल्दी"),
+    "today": ("today", "tonight", "by tonight", "aaj", "aaj raat", "आज", "आज रात"),
+}
+LEVEL = {normalize(phrase): level for level, phrases in URGENCY.items() for phrase in phrases}
+CUE = re.compile(r"(?<![^ ,!])(?:" +
+                 "|".join(map(re.escape, sorted(LEVEL, key=len, reverse=True))) +
+                 r")(?=$|[ ,!])")
+
+
 def details(body):
     value = normalize(body)
     attributes = {}
+    cues = {LEVEL[m[0]] for m in CUE.finditer(value)}
+    if cues:
+        if "normal" in cues and len(cues) > 1:
+            return None, {}
+        attributes["urgency"] = "urgent" if "urgent" in cues else next(iter(cues))
+        value = re.sub(r" *[,!]+ *", " ", CUE.sub(" ", value))
+        value = " ".join(value.split())
     place = PLACE.search(value)
     if place:
         name = place["en"] or place["local"]
@@ -83,6 +103,15 @@ def details(body):
                          (value[:place.start()], value[place.end():])).strip()
     intent = _command(value)
     return intent, attributes if intent else {}
+
+
+def urgency_label(body, level):
+    labels = {
+        "normal": ("No rush", "जल्दी नहीं", "Jaldi nahi"),
+        "today": ("Today", "आज", "Aaj"),
+        "urgent": ("Urgent", "तुरंत", "Turant"),
+    }
+    return labels[level][language_index(body)]
 
 
 def parse(body):
@@ -128,10 +157,14 @@ REPLIES = {
 
 
 def response(body, result, quantity):
+    return REPLIES[result][language_index(body)].format(n=quantity)
+
+
+def language_index(body):
     language = 0
     if re.search("[ऀ-ॿ]", body):
         language = 1
     elif re.search(r"\b(?:kambh?als?|mujhe|hum|humein|hume|hamein|hame|humko|main|mai|"
                    r"chaiye|chahiye|chahie|hai|hain|ya|nahi|karna)\b", body.casefold()):
         language = 2
-    return REPLIES[result][language].format(n=quantity)
+    return language
