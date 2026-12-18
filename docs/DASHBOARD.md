@@ -22,8 +22,17 @@ Set BC_PORT to a different port to run an independent second sandbox.
 The browser polls every ten seconds while visible. Deadlines are evaluated on API
 reads and writes. The server uses the Python matcher, delivery worker and an
 in-memory Moto table. Browser tabs share a revision. A stale form must be reopened.
-The nine-area Mumbai diagram uses approximate positions and synthetic cost units.
-No street addresses, phone numbers, GPS locations or cloud logs are displayed.
+The map uses Leaflet and OpenStreetMap tiles. Click any area for its figures.
+Numbers on pins are remaining blanket needs. Zoom, pan, expand or reset the map.
+Dashed links connect area centers. Choose a trip to request a driving preview
+from the [FOSSGIS OSRM service](https://routing.openstreetmap.de/about.html).
+Only public area coordinates are sent for routing. Blue lines follow roads.
+Times are planning estimates without traffic. Same-area trips have no invented
+street route. The matcher uses straight-line kilometers between area centers.
+No private addresses, phone numbers or volunteer GPS locations are displayed.
+The tile and routing services require internet and are intended for this small demo.
+For public deployment review [tile usage](https://operations.osmfoundation.org/policies/tiles/)
+and arrange sufficient routing capacity. Leaflet 1.9.4 is bundled with its license.
 History shows local job events only. No messages are sent.
 
 ## Optional Cognito gate

@@ -30,8 +30,9 @@ arrival data before evaluating forecast accuracy.
 Use only unallocated stock and remaining requests. Reservations already reduced
 both balances. Each free volunteer can make one trip. The planner prioritizes
 urgent, same-day and other confirmed needs before projected needs. Within a tier
-it takes larger requests first, then minimizes synthetic approach and delivery
-cost per trip. This greedy plan is not a global optimum. Map numbers show
+it takes larger requests first, then minimizes straight-line approach and delivery
+kilometers per trip. Road previews are illustrative and do not change the rank.
+This greedy plan is not a global optimum. Map numbers show
 remaining need. Red means 20 or more, amber 1–19 and green zero.
 
 | Fresh demo, 8°C drop | Blankets |

@@ -32,29 +32,34 @@ function notify(message){
   clearTimeout(timer)
   timer=setTimeout(()=>$('#toast').textContent='',4000)
 }
-function routes(jobs,urgent,simulation=false){
-  const points=state.areas
-  const xy=area=>[points[area][0]*3.6+27,points[area][1]*2.62+10]
-  const lines=jobs.map(j=>{
-    const [x,y]=xy(j.pickup),[u,v]=xy(j.dropoff)
-    return `<path d="M${x} ${y} Q${(x+u)/2+17} ${(y+v)/2-14} ${u} ${v}" stroke="#007e6d" stroke-width="3" stroke-dasharray="6 3" fill="none"/>`
-  }).join('')
-  const marks=Object.keys(points).map(area=>{
-    const [x,y]=xy(area),hot=urgent.some(r=>r.area===area)
-    const zone=urgent.find(r=>r.area===area)
-    const gap=simulation&&zone?(allocated?zone.gap:zone.need):0
-    const color=!hot?'#087965':simulation&&gap<20?'#c78116':'#da5845'
-    const left=['Malad','Bandra','Andheri','Dadar','Goregaon'].includes(area)
-    return `<g transform="translate(${x} ${y})"><circle r="${10+Math.min(9,gap/5)}" fill="${color}" opacity=".2"/><circle r="5.5" fill="${color}" stroke="white" stroke-width="2"/><text y="4" x="${left?-12:12}" text-anchor="${left?'end':'start'}" fill="#294752" stroke="#f6f9f7" stroke-width="3" paint-order="stroke" font-size="12" font-weight="600">${area}${simulation?' '+gap:''}</text></g>`
-  }).join('')
-  return card(simulation?'Shortage map':'Mumbai routes',`<svg class="map" role="img" aria-label="Schematic of Mumbai areas and routes" viewBox="0 0 400 270">
-    <defs><pattern id="roads" width="33" height="29" patternUnits="userSpaceOnUse" patternTransform="rotate(24)"><rect width="33" height="29" fill="#edf0ea"/><path d="M0 2H33M8 0V29M22 15H33" stroke="white" stroke-width="2" fill="none"/></pattern></defs>
-    <path d="M98 -40L114 18 84 65 102 110 92 139 113 178 100 206 134 253 149 320 440 320V-40Z" fill="url(#roads)"/>
-    <path d="M160 10L217 -12 275 34 232 78 197 103 155 64Z M291 147L340 117 393 144 360 181Z" fill="#cfe5cd"/>
-    <path d="M298 -5Q280 74 320 104T305 199T258 290M92 196Q139 165 220 200T280 230" fill="none" stroke="#d6e9f3" stroke-width="13"/>
-    <path d="M148 -5L135 78 142 136 134 184 166 230 203 280M136 133L249 117 323 45M138 184L219 171 258 122" fill="none" stroke="#fff" stroke-width="6"/>
-    <text x="13" y="116" fill="#618fa2" font-size="11" font-style="italic">Arabian Sea</text>
-    ${lines}${marks}</svg><div class="legend">${simulation?'<b>┄ Plan</b><span style="color:#935b03">● 1–19</span><em>● 20+ needed</em>':'<b>┄ Active route</b><em>● Urgent need</em>Area level'}</div>`,'<span class="pill gray">Schematic</span>')
+let unmount
+function clearMap(){
+  unmount?.()
+  unmount=null
+}
+function routes(jobs,simulation=false){
+  const title=simulation?'Shortage map':'Mumbai routes'
+  if(state.areas.Andheri[0]>20) return card(title,'<p class="pad"><a href="http://localhost:8879/">Open the street-map dashboard</a> in the updated local sandbox.</p>')
+  const data={areas:state.areas,entries:state.entries,jobs,simulation,
+    zones:simulation?outlook.scenario.zones:[],planned:simulation&&allocated}
+  queueMicrotask(async()=>{
+    const root=$('#geo')
+    if(!root) return
+    try{
+      const {mount}=await import('/map.js')
+      if(root.isConnected) unmount=mount(root,data)
+    }catch{
+      if(root.isConnected) root.querySelector('.map-note').textContent='Map unavailable. Reload the dashboard to retry.'
+    }
+  })
+  return `<article id="geo">
+    <div class="row"><h2>${title}</h2><button class="link expand-map" aria-expanded="false">Expand</button></div>
+    <div class="trip-tools"><select aria-label="Choose a route"></select><button class="fit-map">Reset view</button></div>
+    <div class="street" role="region" aria-label="Interactive Mumbai street map"></div>
+    <p class="tile-warning" hidden>Map tiles unavailable. Check your connection and reload.</p>
+    <div class="legend"><span class="line-key">Endpoints</span><span class="risk-key">${simulation?'20+ needed':'Urgent'}</span><span class="watch-key">${simulation?'1–19':'Open need'}</span><span class="ready-key">No open need</span></div>
+    <div class="map-note" role="status"></div>
+  </article>`
 }
 function deliveries(rows){
   return table(['Delivery','Route','Blankets','Volunteer','Status'],rows.map(j=>`<tr data-job="${j.id}"><td><button class="link" data-job="${j.id}">${j.id}</button></td><td><b>${j.pickup}</b><small>→ ${j.dropoff}</small></td><td>${j.count}</td><td>${j.volunteer||'—'}</td><td>${badge(j.review?'escalated':j.status)}</td></tr>`))
@@ -64,6 +69,7 @@ function entries(rows,request){
 }
 const select=(choices)=>`<select id="filter" aria-label="Filter records">${choices.map(c=>`<option ${c===filter?'selected':''}>${c}</option>`).join('')}</select>`
 function render(){
+  clearMap()
   const {jobs,entries:all,volunteers}=state
   const active=jobs.filter(j=>!['verified','cancelled'].includes(j.status))
   const verified=jobs.filter(j=>j.status==='verified')
@@ -88,7 +94,7 @@ function render(){
     return
   }
   if(page==='Overview'){
-    body=metrics+`<div class="split">${card('Active deliveries',deliveries(active.slice(0,5)),link('Deliveries'))}${routes(active,urgent)}</div>`+card('Urgent shelter requests',entries(urgent,true),link('Requests'))
+    body=metrics+routes(active)+`<div class="split">${card('Active deliveries',deliveries(active.slice(0,5)),link('Deliveries'))}${card('Urgent shelter requests',entries(urgent,true),link('Requests'))}</div>`
   }else if(page==='Deliveries'){
     const list=filter==='All'?jobs:jobs.filter(j=>filter==='Active'?active.includes(j):labels[j.status]===filter)
     body=card('Delivery queue',deliveries(list),select(['All','Active','Offer sent','Assigned','In transit','At shelter','Verified','Cancelled','Escalated']))
@@ -213,6 +219,7 @@ document.addEventListener('change',e=>{
 })
 let source='demo', drop=0, allocated=false, outlook, ticket=0
 async function renderCold(){
+  clearMap()
   const id=++ticket
   $('#page').innerHTML='<h1>Cold-wave planning</h1><p>Checking weather and available blankets…</p>'
   try{
@@ -244,6 +251,7 @@ function curve(a,b){
     ${[0,6,12,18,23].map(i=>`<text x="${x(i)}" y="138" text-anchor="middle">+${i}h</text>`).join('')}</svg>`
 }
 function drawCold(){
+  clearMap()
   const {weather:w,baseline:b,scenario:s}=outlook
   const missing=allocated?s.unassigned:s.demand
   const when=w.start?new Date(w.start*1000).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})+' IST':'Illustrative 24 hours'
@@ -270,8 +278,8 @@ function drawCold(){
       <h3 class="forecastNote">${s.demand-b.demand} more blankets than baseline</h3>
       <p>${allocated?'Previewing '+s.moves.length+' routes. '+(s.unassigned-s.supplyGap)+' additional blankets remain unassigned due to route or volunteer limits.':'Prioritize confirmed requests, then set aside any remaining capacity for projected needs.'} No records change.</p>
       <button class="primary" data-allocate>${allocated?'Undo simulation plan':'Preview response plan'}</button></article>
-      ${routes(allocated?s.moves:[],s.zones.filter(z=>allocated?z.gap:z.need),true)}
     </div>
+    ${routes(allocated?s.moves:[],true)}
     ${allocated?card('Proposed trips · simulation only',table(['Route','Blankets','Volunteer','Reason'],moves))+'<br>':''}
     ${card('Shelter areas',table(['Area','Confirmed','Estimated extra','Planned','Remaining'],rows))}
     <article class="pad model"><h3>How this estimate works</h3><p>Each degree below 18°C at the coldest hour adds 2% of each area's synthetic exposure pool, capped at 50% and rounded up locally. Current scenario: ${Math.round(s.rate*100)}%. The same city forecast applies to every area. This planning rule has no historical calibration or official warning status.</p>
