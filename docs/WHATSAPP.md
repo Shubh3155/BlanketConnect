@@ -6,7 +6,8 @@ No messages leave the tests. Use synthetic data only.
 
 Donors send `DONATE 5`, shelters send `REQUEST 5`. Each new message ID adds quantity.
 The trusted directory maps sender IDs to (role, pseudonymous actor). Never derive roles from text.
-Volunteer replies are informational. Media and delivery receipts are ignored.
+Volunteer replies are informational. Audio requires the optional [voice adapter](VOICE.md).
+Other media and delivery receipts are ignored.
 
 ## Multilingual text
 

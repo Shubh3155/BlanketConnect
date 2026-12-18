@@ -46,6 +46,22 @@ def build():
         "AWSTemplateFormatVersion": "2010-09-09",
         "Description": "BlanketConnect private development command processor",
         "Resources": {
+            "VoiceDeadLetters": {"Type": "AWS::SQS::Queue", "Properties": {
+                "SqsManagedSseEnabled": True, "MessageRetentionPeriod": 86400}},
+            "VoiceChecks": {"Type": "AWS::SQS::Queue", "Properties": {
+                "SqsManagedSseEnabled": True, "MessageRetentionPeriod": 3600,
+                "VisibilityTimeout": 360, "RedrivePolicy": {
+                    "deadLetterTargetArn": {"Fn::GetAtt": ["VoiceDeadLetters", "Arn"]},
+                    "maxReceiveCount": 4}}},
+            "VoiceMedia": {"Type": "AWS::S3::Bucket", "DeletionPolicy": "Retain",
+                           "UpdateReplacePolicy": "Retain", "Properties": {
+                "PublicAccessBlockConfiguration": {
+                    "BlockPublicAcls": True, "BlockPublicPolicy": True,
+                    "IgnorePublicAcls": True, "RestrictPublicBuckets": True},
+                "BucketEncryption": {"ServerSideEncryptionConfiguration": [
+                    {"ServerSideEncryptionByDefault": {"SSEAlgorithm": "AES256"}}]},
+                "LifecycleConfiguration": {"Rules": [
+                    {"Id": "ExpireVoice", "Status": "Enabled", "ExpirationInDays": 1}]}}},
             "WorkflowRole": {"Type": "AWS::IAM::Role", "Properties": {
                 "AssumeRolePolicyDocument": {"Version": "2012-10-17", "Statement": [{
                     "Effect": "Allow", "Principal": {"Service": "states.amazonaws.com"},
@@ -91,6 +107,8 @@ def build():
                              "Code": {"ZipFile": code}}},
         },
         "Outputs": {"TableName": {"Value": {"Ref": "Records"}},
+                    "VoiceBucket": {"Value": {"Ref": "VoiceMedia"}},
+                    "VoiceQueueUrl": {"Value": {"Ref": "VoiceChecks"}},
                     "DeliveryFlowArn": {"Value": {"Ref": "DeliveryFlow"}},
                     "CommandFunction": {"Value": {"Ref": "Commands"}}},
     }

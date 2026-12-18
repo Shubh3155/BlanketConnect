@@ -1,5 +1,8 @@
 # BlanketConnect
 
+[AI and voice intake](docs/VOICE.md) covers Bedrock suggestions, WhatsApp audio,
+Transcribe jobs, Polly replies and local test boundaries.
+
 See [delivery orchestration](docs/DELIVERY.md) for timed offers, reassignment,
 cancellation and the Step Functions development workflow.
 

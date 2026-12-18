@@ -2,7 +2,7 @@
 import json
 
 
-def consume(event, phone_id, receive):
+def consume(event, phone_id, receive, audio=None):
     if not phone_id:
         raise ValueError("Missing business phone ID")
     failures = []
@@ -19,6 +19,13 @@ def consume(event, phone_id, receive):
                 if value["metadata"]["phone_number_id"] != phone_id:
                     continue
                 for message in value.get("messages", []):
+                    if message["type"] == "audio" and audio:
+                        media = message["audio"]
+                        fields = (message["id"], message["from"], media["id"], media["mime_type"])
+                        if not all(isinstance(s, str) and s.strip() for s in fields):
+                            raise ValueError("Invalid voice message")
+                        audio(*fields)
+                        continue
                     if message["type"] != "text":
                         continue
                     fields = (message["id"], message["from"], message["text"]["body"])
