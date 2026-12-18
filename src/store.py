@@ -3,10 +3,7 @@ import json
 import random
 import time
 
-if __package__:
-    from .relief import Relief
-else:
-    from relief import Relief
+from .relief import Relief
 
 
 def address(table, key):

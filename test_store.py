@@ -8,7 +8,7 @@ from moto import mock_aws
 from src.store import Store
 
 
-class Persistence(unittest.TestCase):
+class TableFixture(unittest.TestCase):
     def setUp(self):
         mock = mock_aws()
         mock.start()
@@ -30,6 +30,8 @@ class Persistence(unittest.TestCase):
         self.send("b", "request", "s", quantity=7)
         self.send("c", "match", "system", donor="d", shelter="s")
 
+
+class Persistence(TableFixture):
     def test_restart(self):
         self.match()
         self.assertEqual(self.send("a", "donate", "d", quantity=5), 5)

@@ -18,3 +18,20 @@ The in-memory model handles blanket reservations for a selected donor and shelte
 Use Python 3.12 in a virtual environment. Install with `python -m pip install -r requirements-dev.txt`, then run `python -m unittest -v`. Moto emulates DynamoDB locally. No AWS credentials required for tests.
 
 Each command reads an event receipt and relevant stock, demand or job rows in one snapshot. A conditional transaction stores their new revisions and the receipt together. Replays return the previous result. Event IDs must be globally unique. Store only pseudonymous identifiers. Receipts currently persist indefinitely. This trusted internal adapter requires authenticated, authorized commands.
+
+## Mumbai development stack
+
+The generated CloudFormation stack creates an on-demand DynamoDB table, a Python 3.12 Lambda, its execution role and a log group with seven-day retention. The function has no public endpoint. Only trusted operators should have invoke permissions because callers supply the actor identity. Keep the data synthetic.
+
+With AWS CLI v2 signed in under the development profile, verify the account before deployment. The stack can incur charges.
+
+```sh
+python -m unittest -v
+python stack.py > stack.generated.json
+cfn-lint stack.generated.json
+aws sts get-caller-identity --profile blanketconnect-dev --region ap-south-1
+aws cloudformation deploy --template-file stack.generated.json --stack-name blanketconnect-dev --capabilities CAPABILITY_IAM --region ap-south-1 --profile blanketconnect-dev
+python smoke.py
+```
+
+The smoke test persists synthetic records, retries one donation and races two volunteers. Stack deletion retains the table. Review retained tables separately to avoid ongoing storage charges. No WhatsApp messages are sent.
