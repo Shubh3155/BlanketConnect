@@ -116,7 +116,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.respond({}, 403)
                 try:
                     size = int(self.headers.get("Content-Length", 0))
-                    if not 0 < size <= 2048:
+                    if not 0 < size <= 4096:
                         raise ValueError("Invalid request length")
                     self.server.app.update(json.loads(self.rfile.read(size)))
                 except (KeyError, TypeError, ValueError) as error:

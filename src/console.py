@@ -3,6 +3,7 @@ import time
 from threading import RLock
 
 from .delivery import delivery
+from .inbox import Inbox
 from .approval import may_verify, proposal
 from .matching import reserve, snapshot, unpack
 from .store import Store
@@ -22,6 +23,7 @@ class Console:
         self.seen = {}
         self.sequence = 100
         self.revision = 0
+        self.inbox = Inbox(self)
 
     def seed(self):
         for start, end, count, steps in [
@@ -36,9 +38,19 @@ class Console:
                 self.advance(job, action)
         for area, count, urgency in [("Kurla", 55, "urgent"), ("Dadar", 30, "today"),
                                      ("Thane", 40, "urgent"), ("Malad", 26, "normal")]:
-            self.add("request", area, count, urgency)
+            if area == "Kurla":
+                self.sequence += 1
+                self.inbox.post("seed-kurla", "kurla", "हमें कुर्ला में तुरंत ५५ कंबल चाहिए", record_id=f"S-{self.sequence}")
+            else:
+                self.add("request", area, count, urgency)
         for area, count in [("Andheri", 64), ("Powai", 35), ("Malad", 28), ("Dadar", 40)]:
-            self.add("donate", area, count)
+            if area == "Andheri":
+                self.sequence += 1
+                self.inbox.post("seed-andheri", "andheri", "I can donate 64 blankets in Andheri", record_id=f"D-{self.sequence}")
+            else:
+                self.add("donate", area, count)
+        self.inbox.post("seed-volunteer", "volunteer", "Any active pickups?")
+        self.inbox.post("seed-powai", "powai", "Mere paas 5 ya 6 kambal hain")
 
     def add(self, kind, area, quantity, urgency=None):
         if area not in POINTS or kind not in ("donate", "request"):
@@ -104,7 +116,9 @@ class Console:
             if command["revision"] != self.revision:
                 raise ValueError("Records changed. Refresh and try again.")
             action = command["action"]
-            if action == "match":
+            if action in ("inbound", "reply"):
+                self.inbox.post("demo-" + token, command["contact"], command["body"], action == "reply")
+            elif action == "match":
                 self.match()
             elif action in ("donate", "request"):
                 self.add(action, command["area"], command["quantity"],
@@ -123,11 +137,11 @@ class Console:
         with self.lock:
             data = self.refresh() if refresh else self.records()
             result = dict(revision=self.revision, areas=POINTS, jobs=[], entries=[], volunteers=[],
-                          proposal=self.preview(data))
+                          proposal=self.preview(data), inbox=list(self.inbox.threads.values()))
             for key, item in sorted(data.items(), reverse=True):
                 if key.startswith("jobs#"):
                     flow = item["workflow"]
-                    result["jobs"].append(dict(id=key[5:], **{k: item[k] for k in
+                    result["jobs"].append(dict(id=key[5:], donor=item["donor"], shelter=item["shelter"], **{k: item[k] for k in
                         ("status", "volunteer", "count", "pickup", "dropoff", "urgency")},
                         deadline=flow["deadline"], history=flow["history"], review=flow.get("review")))
                 if key.startswith("event#") and item["command"][0] in ("donate", "request"):
