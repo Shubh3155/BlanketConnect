@@ -84,3 +84,9 @@ before redriving. Keep the direct command Lambda private.
 Supply verified registrations, a durable outbound queue and a sender that checks consent,
 messaging windows and approved templates. Test real inbound and outbound delivery with
 consenting participants before enabling production traffic.
+
+## Dashboard inbox demo
+
+Run `python dashboard.py` and select WhatsApp or append `#inbox` to the local dashboard URL. Select Andheri Collection Hub, choose Simulate incoming, click Try and then Receive. Open the availability link to find the new donation by its WA identifier. Review match uses the dashboard matching workflow. Coordinator replies stay in the transcript.
+
+Use synthetic data only. Each new submission represents a separate message. The inbox resets when the demo server restarts. Live use requires a linked WhatsApp Business Account, inbound event routing, verified sender roles, durable storage and outbound messaging.

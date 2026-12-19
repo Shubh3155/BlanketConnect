@@ -76,3 +76,36 @@ dialog::backdrop{background:#0c233957}dialog .row{padding:8px 0}label{display:gr
 @media(max-width:560px){#geo .legend{gap:7px;font-size:11px}#geo .trip-tools{padding-inline:10px}.district-tag{font-size:11px;gap:3px}.map-note{font-size:12px}}
 .compact-pins .district-tag{padding:3px;gap:0;font-size:0;transform:translate(-50%,-50%)}.compact-pins .district-tag.west{transform:translate(50%,-50%)}.compact-pins .district-tag b{display:none}#geo .legend .line-key.driving:before{border-top:3px solid #205bd0}
 .gps-tools,#gps-list{display:flex;align-items:center;gap:7px;flex-wrap:wrap;color:#647484;font-size:12px}.gps-tools{padding:0 16px 12px}.gps-tools button{font-size:12px;padding:7px 10px;background:#f4f3ff;color:#4f37a0;border-color:#e2dcfb}.gps-marker span{display:block;width:22px;height:22px;border-radius:50%;background:var(--gps);border:4px solid white;box-shadow:0 0 0 7px color-mix(in srgb,var(--gps) 20%,transparent),0 2px 6px #18224a66}#invite-result a{color:var(--accent);font-weight:600}#gps-job{min-width:0;max-width:100%}
+
+aside{overflow-y:auto}
+.wa-layout{display:grid;grid-template-columns:29% minmax(0,1fr);padding:0;overflow:hidden}
+.wa-contacts,.wa-person,#wa-form{padding:16px}
+.wa-contacts{min-width:0;border-right:1px solid var(--line)}
+#wa-search{width:100%;margin:14px 0}
+.wa-person,.wa-contact,.wa-composer,.wa-mode{display:flex;align-items:center;gap:10px}
+.wa-contact{width:100%;padding:12px 8px;border:0;text-align:left}
+.wa-contact span:last-child{min-width:0}
+.wa-layout small{display:block;color:var(--muted);margin-top:4px}
+.wa-contact small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.wa-avatar{display:grid;place-items:center;border-radius:50%;flex:0 0 36px;height:36px;background:#e0ecfa;color:#185888;font-weight:bold}
+.wa-avatar.donor{background:#dbf6ea;color:#126749}
+.wa-avatar.volunteer{background:#f5e7ff;color:#734592}
+.wa-layout [aria-pressed=true]{background:#e1f5ef;color:#075e50;font-weight:600}
+#wa-history{background:#eff5f3;padding:18px;height:clamp(260px,38vh,520px);overflow:auto}
+.wa-bubble{width:fit-content;max-width:86%;padding:12px 15px;line-height:1.45;background:white;margin-bottom:10px;overflow-wrap:anywhere;border-radius:3px 14px 14px;box-shadow:0 1px 3px #14382215;white-space:pre-wrap}
+.wa-bubble:not(.incoming){margin-left:auto;background:#d2f3e3;border-radius:14px 3px 14px 14px}
+.wa-bubble.coordinator{background:#deebff}
+.wa-ref,#wa-example,.wa-mode button{padding:7px 10px;font-size:13px}
+.wa-ref,#wa-example{margin:7px 4px 0 0;color:var(--accent);border-color:#bddfd7}
+#wa-form p{margin:10px 0 0;font-size:13px}
+.wa-composer{margin-top:12px}
+.wa-composer textarea{font:inherit;border:1px solid #ccd9de;resize:vertical;border-radius:10px;padding:10px;flex:1;min-width:0}
+@media(max-width:1050px){
+.wa-layout{display:block}
+#wa-list{display:flex;overflow:auto}
+.wa-contact{flex:0 0 175px;min-width:0}
+.wa-contacts{padding:12px;border-bottom:1px solid var(--line)}
+.wa-contacts h2{display:none}
+#wa-search{margin:0 0 5px}
+}
+@media(max-width:850px){nav:has(button:nth-child(9)){grid-template-columns:repeat(3,1fr)}}

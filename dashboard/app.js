@@ -12,7 +12,9 @@ const paths = {
 const icon = name => `<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`
 paths['Cold wave']='M12 2v20M3 7l18 10M3 17 21 7M9 4l3 3 3-3M9 20l3-3 3 3M3 11l4-2-1-4M18 19l-1-4 4-2M3 13l4 2-1 4M18 5l-1 4 4 2'
 const pages = Object.keys(paths).slice(0,7)
-pages.splice(1,0,'Cold wave')
+pages.splice(1,0,'WhatsApp','Cold wave')
+paths.WhatsApp='M21 11a9 9 0 0 1-13 8l-5 2 1-5A9 9 0 1 1 21 11M8 9h8M8 13h5'
+let inboxUI
 const labels = {offered:'Offer sent',assigned:'Assigned',in_transit:'In transit',awaiting_receipt:'At shelter',verified:'Verified',cancelled:'Cancelled',escalated:'Escalated',urgent:'Urgent',today:'Today',normal:'Normal',available:'Available',offline:'Offline',busy:'Busy'}
 const colors = {offered:'amber',assigned:'purple',in_transit:'blue',awaiting_receipt:'amber',verified:'green',escalated:'red',urgent:'red',today:'amber',available:'green',busy:'blue'}
 const badge = s => `<span class="pill ${colors[s]||'gray'}">${labels[s]||s}</span>`
@@ -102,7 +104,7 @@ function render(){
   const n=urgent.length+escalated.length
   $('#alerts').innerHTML=icon('Alerts')+(n?'<i></i>':'')
   const supportsCold=state.outlookEnabled
-  $('nav').innerHTML=pages.filter(name=>supportsCold||name!=='Cold wave').map(name=>`<button data-page="${name}" class="${page===name?'active':''}">${icon(name)}${name}${name==='Alerts'&&n?`<span class="spacer"></span> (${n})`:''}</button>`).join('')
+  $('nav').innerHTML=pages.filter(name=>(supportsCold||name!=='Cold wave')&&(state.inbox||name!=='WhatsApp')).map(name=>`<button data-page="${name}" class="${page===name?'active':''}">${icon(name)}${name}${name==='Alerts'&&n?`<span class="spacer"></span> (${n})`:''}</button>`).join('')
   const heading=`<div class="heading"><div><h1>${page==='Overview'?'Operations overview':page}</h1><p>Mumbai · Synthetic data · Local sandbox</p></div><div class="spacer"></div><button data-add>${icon('add')} New record</button><button class="primary" data-match>Review match ${icon('arrow')}</button></div>`
   const metrics=`<div class="metrics">${[
     ['Donations','Available stock',sum(stock,'left'),'Blankets ready to match',''],
@@ -111,6 +113,16 @@ function render(){
     ['done','Blankets delivered',sum(verified,'count'),verified.length+' verified deliveries','purple']
   ].map(([ic,title,num,note,c])=>`<article class="metric"><div><span class="ic ${c}">${icon(ic)}</span>${title}</div><strong>${num}</strong><p>${note}</p></article>`).join('')}</div>`
   let body
+  if(page==='WhatsApp'){
+    inboxUI($('#page'),state,async data=>{
+      if(saving)throw Error('Update in progress')
+      saving=true
+      try{await refresh({...data,id:crypto.randomUUID(),revision:state.revision})}
+      catch(e){notify(e.message);throw e}
+      finally{saving=false}
+    })
+    return
+  }
   if(page==='Cold wave'){
     renderCold()
     return
@@ -214,6 +226,8 @@ async function refresh(command){
   const res=await fetch('/api', {headers:{...headers(),'Content-Type':'application/json'},method:command?'POST':'GET',body:command?JSON.stringify(command):undefined})
   if(res.status===401) throw Error('Coordinator access required. Reload to sign in.')
   const next=await res.json()
+  if(next.inbox&&!inboxUI) inboxUI=(await import('/inbox.js')).inbox
+  if(!state&&next.inbox&&location.hash==='#inbox') page='WhatsApp'
   if(!res.ok) throw Error(next.error||'Could not update')
   $('#sync').textContent='Synced '+new Date().toLocaleTimeString()
   if(!state||next.revision>state.revision){

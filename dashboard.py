@@ -124,7 +124,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(dict(self.server.app.view(), outlookEnabled=True, gpsEnabled=True))
         if not write and path in ("/", "/app.js", "/style.css", "/login.js",
                                   "/volunteer.html", "/volunteer.js", "/sharing.mjs",
-                                  "/map.js", "/vendor/leaflet.js", "/vendor/leaflet.css"):
+                                  "/map.js", "/inbox.js", "/vendor/leaflet.js", "/vendor/leaflet.css"):
             file = ROOT / (path[1:] or "index.html")
             if file.is_file():
                 return self.respond(file.read_bytes(), mime="text/javascript" if path.endswith((".js", ".mjs"))
